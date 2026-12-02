@@ -1,0 +1,104 @@
+
+package com.evently.backend.registration;
+
+import com.evently.backend.event.Event;
+import jakarta.persistence.*;
+import java.time.LocalDateTime;
+
+@Entity
+@Table(
+        name = "registrations",
+        uniqueConstraints = {
+                @UniqueConstraint(
+                        name = "uk_registration_event_email",
+                        columnNames = {"event_id", "attendee_email"}
+                )
+        }
+)
+public class Registration {
+
+    @Id
+    @GeneratedValue(strategy = GenerationType.IDENTITY)
+    private Long id;
+
+    @ManyToOne(fetch = FetchType.LAZY, optional = false)
+    @JoinColumn(name = "event_id", nullable = false)
+    private Event event;
+
+    @Column(name = "attendee_name", nullable = false, length = 100)
+    private String attendeeName;
+
+    @Column(name = "attendee_email", nullable = false, length = 150)
+    private String attendeeEmail;
+
+    @Column(name = "ticket_count", nullable = false, columnDefinition = "integer default 1")
+    private Integer ticketCount = 1;
+
+    @Enumerated(EnumType.STRING)
+    @Column(nullable = false, length = 20)
+    private RegistrationStatus status = RegistrationStatus.CONFIRMED;
+
+    @Column(nullable = false, updatable = false)
+    private LocalDateTime registeredAt;
+
+    public Registration() {
+    }
+
+    @PrePersist
+    protected void onCreate() {
+        if (registeredAt == null) {
+            registeredAt = LocalDateTime.now();
+        }
+        if (ticketCount == null || ticketCount <= 0) {
+            ticketCount = 1;
+        }
+    }
+
+    public Long getId() {
+        return id;
+    }
+
+    public Event getEvent() {
+        return event;
+    }
+
+    public void setEvent(Event event) {
+        this.event = event;
+    }
+
+    public String getAttendeeName() {
+        return attendeeName;
+    }
+
+    public void setAttendeeName(String attendeeName) {
+        this.attendeeName = attendeeName;
+    }
+
+    public String getAttendeeEmail() {
+        return attendeeEmail;
+    }
+
+    public void setAttendeeEmail(String attendeeEmail) {
+        this.attendeeEmail = attendeeEmail;
+    }
+
+    public RegistrationStatus getStatus() {
+        return status;
+    }
+
+    public void setStatus(RegistrationStatus status) {
+        this.status = status;
+    }
+
+    public Integer getTicketCount() {
+        return ticketCount != null ? ticketCount : 1;
+    }
+
+    public void setTicketCount(Integer ticketCount) {
+        this.ticketCount = ticketCount != null ? ticketCount : 1;
+    }
+
+    public LocalDateTime getRegisteredAt() {
+        return registeredAt;
+    }
+}

@@ -1,0 +1,18 @@
+
+/* To learn more about TypeScript configuration:
+   https://www.typescriptlang.org/docs/handbook/tsconfig-json.html
+*/
+{
+  "extends": "./tsconfig.json",
+  "compilerOptions": {
+    "outDir": "./out-tsc/app",
+    "types": [],
+    "rootDir": "./src"
+  },
+  "include": [
+    "src/**/*.ts"
+  ],
+  "exclude": [
+    "src/**/*.spec.ts"
+  ]
+}

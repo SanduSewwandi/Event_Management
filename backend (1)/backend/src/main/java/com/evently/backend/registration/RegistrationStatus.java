@@ -1,0 +1,7 @@
+
+package com.evently.backend.registration;
+
+public enum RegistrationStatus {
+    CONFIRMED,
+    CANCELLED
+}
