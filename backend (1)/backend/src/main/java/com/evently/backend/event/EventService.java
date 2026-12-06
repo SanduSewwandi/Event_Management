@@ -1,5 +1,6 @@
 package com.evently.backend.event;
 
+import com.evently.backend.admin.PlatformSettingsService;
 import com.evently.backend.event.dto.EventRequest;
 import com.evently.backend.event.dto.EventResponse;
 import com.evently.backend.event.dto.OrganizerDashboardStatsDto;
@@ -14,29 +15,61 @@ import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.server.ResponseStatusException;
 
 import java.util.List;
+import java.util.Map;
+import java.util.stream.Collectors;
 
 @Service
 public class EventService {
 
     private final EventRepository eventRepository;
     private final RegistrationRepository registrationRepository;
+    private final PlatformSettingsService platformSettingsService;
 
     public EventService(EventRepository eventRepository,
-                        RegistrationRepository registrationRepository) {
+                        RegistrationRepository registrationRepository,
+                        PlatformSettingsService platformSettingsService) {
         this.eventRepository = eventRepository;
         this.registrationRepository = registrationRepository;
+        this.platformSettingsService = platformSettingsService;
     }
 
     // ── Public Event Discovery ──────────────────────────────────────────────
 
     @Transactional(readOnly = true)
     public List<EventResponse> getAllPublished(EventCategory category) {
+        var enabledCategories = platformSettingsService.getEnabledCategories();
+        if (category != null && !enabledCategories.contains(category)) {
+            return List.of();
+        }
         List<Event> events = (category == null)
                 ? eventRepository.findByStatusOrderByStartDateTimeAsc(EventStatus.PUBLISHED)
                 : eventRepository.findByCategoryAndStatusOrderByStartDateTimeAsc(category, EventStatus.PUBLISHED);
+        if (category == null) {
+            events = events.stream()
+                    .filter(event -> enabledCategories.contains(event.getCategory()))
+                    .toList();
+        }
+
+        if (events.isEmpty()) {
+            return List.of();
+        }
+
+        List<Long> eventIds = events.stream()
+                .map(Event::getId)
+                .toList();
+        Map<Long, Long> registeredCounts = registrationRepository
+                .sumTicketsByEventIdsAndStatus(eventIds, RegistrationStatus.CONFIRMED)
+                .stream()
+                .collect(Collectors.toMap(
+                        RegistrationRepository.EventTicketTotal::getEventId,
+                        RegistrationRepository.EventTicketTotal::getRegisteredCount
+                ));
 
         return events.stream()
-                .map(this::toResponse)
+                .map(event -> EventResponse.fromEntity(
+                        event,
+                        registeredCounts.getOrDefault(event.getId(), 0L)
+                ))
                 .toList();
     }
 
@@ -64,7 +97,7 @@ public class EventService {
 
     @Transactional
     public EventResponse createEvent(User organizer, EventRequest request) {
-        validateEventRequest(request);
+        validateEventRequest(request, true);
 
         Event event = new Event();
         populateEventData(event, request);
@@ -96,8 +129,8 @@ public class EventService {
 
     @Transactional
     public EventResponse updateOrganizerEvent(User organizer, Long eventId, EventRequest request) {
-        validateEventRequest(request);
         Event event = findAndVerifyOwnership(organizer, eventId);
+        validateEventRequest(request, request.category() != event.getCategory());
 
         populateEventData(event, request);
         if (request.status() != null) {
@@ -190,7 +223,11 @@ public class EventService {
                 ));
     }
 
-    private void validateEventRequest(EventRequest request) {
+    private void validateEventRequest(EventRequest request, boolean validateCategoryAvailability) {
+        if (validateCategoryAvailability
+                && !platformSettingsService.getEnabledCategories().contains(request.category())) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "This event category is currently disabled.");
+        }
         if (request.endDateTime() != null && !request.endDateTime().isAfter(request.startDateTime())) {
             throw new ResponseStatusException(
                     HttpStatus.BAD_REQUEST,
@@ -210,6 +247,7 @@ public class EventService {
         event.setEventType(request.eventType() != null ? request.eventType() : EventType.PHYSICAL);
         event.setOnlineMeetingLink(request.onlineMeetingLink() != null ? request.onlineMeetingLink().trim() : null);
         event.setPosterUrl(request.posterUrl() != null ? request.posterUrl().trim() : null);
+        event.setTicketPrice(request.ticketPrice());
     }
 
     public EventResponse toResponse(Event event) {

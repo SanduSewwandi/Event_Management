@@ -3,6 +3,9 @@ package com.evently.backend.user;
 import com.evently.backend.user.dto.CreateOrganizerRequestDto;
 import com.evently.backend.user.dto.OrganizerRequestResponseDto;
 import com.evently.backend.user.dto.ReviewOrganizerRequestDto;
+import com.evently.backend.admin.AdminAuditService;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.Pageable;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -16,11 +19,14 @@ public class OrganizerRequestService {
 
     private final OrganizerRequestRepository organizerRequestRepository;
     private final UserRepository userRepository;
+    private final AdminAuditService adminAuditService;
 
     public OrganizerRequestService(OrganizerRequestRepository organizerRequestRepository,
-                                   UserRepository userRepository) {
+                                   UserRepository userRepository,
+                                   AdminAuditService adminAuditService) {
         this.organizerRequestRepository = organizerRequestRepository;
         this.userRepository = userRepository;
+        this.adminAuditService = adminAuditService;
     }
 
     @Transactional
@@ -67,13 +73,34 @@ public class OrganizerRequestService {
                 .toList();
     }
 
+    @Transactional(readOnly = true)
+    public Page<OrganizerRequestResponseDto> getRequestsPage(
+            OrganizerRequestStatus status,
+            Pageable pageable
+    ) {
+        Page<OrganizerRequest> page = status != null
+                ? organizerRequestRepository.findByStatusOrderByRequestedAtDesc(status, pageable)
+                : organizerRequestRepository.findAllByOrderByRequestedAtDesc(pageable);
+        return page.map(OrganizerRequestResponseDto::fromEntity);
+    }
+
     @Transactional
     public OrganizerRequestResponseDto approveRequest(Long requestId, ReviewOrganizerRequestDto dto) {
+        return approveRequest(requestId, dto, null);
+    }
+
+    @Transactional
+    public OrganizerRequestResponseDto approveRequest(
+            Long requestId,
+            ReviewOrganizerRequestDto dto,
+            User admin
+    ) {
         OrganizerRequest request = organizerRequestRepository.findById(requestId)
                 .orElseThrow(() -> new ResponseStatusException(
                         HttpStatus.NOT_FOUND,
                         "Organizer request not found"
                 ));
+        requirePending(request);
 
         request.setStatus(OrganizerRequestStatus.APPROVED);
         request.setReviewedAt(LocalDateTime.now());
@@ -86,24 +113,62 @@ public class OrganizerRequestService {
         userRepository.save(user);
 
         OrganizerRequest saved = organizerRequestRepository.save(request);
+        if (admin != null) {
+            adminAuditService.record(
+                    admin, "ORGANIZER_REQUEST_APPROVED", "ORGANIZER_REQUEST",
+                    requestId, "Organizer request approved", null
+            );
+        }
         return OrganizerRequestResponseDto.fromEntity(saved);
     }
 
     @Transactional
     public OrganizerRequestResponseDto rejectRequest(Long requestId, ReviewOrganizerRequestDto dto) {
+        return rejectRequest(requestId, dto, null);
+    }
+
+    @Transactional
+    public OrganizerRequestResponseDto rejectRequest(
+            Long requestId,
+            ReviewOrganizerRequestDto dto,
+            User admin
+    ) {
         OrganizerRequest request = organizerRequestRepository.findById(requestId)
                 .orElseThrow(() -> new ResponseStatusException(
                         HttpStatus.NOT_FOUND,
                         "Organizer request not found"
                 ));
+        requirePending(request);
+        String rejectionReason = dto != null && dto.reviewNotes() != null
+                ? dto.reviewNotes().trim()
+                : "";
+        if (rejectionReason.isBlank()) {
+            throw new ResponseStatusException(
+                    HttpStatus.BAD_REQUEST,
+                    "A rejection reason is required"
+            );
+        }
 
         request.setStatus(OrganizerRequestStatus.REJECTED);
         request.setReviewedAt(LocalDateTime.now());
-        if (dto != null && dto.reviewNotes() != null) {
-            request.setReviewNotes(dto.reviewNotes().trim());
-        }
+        request.setReviewNotes(rejectionReason);
 
         OrganizerRequest saved = organizerRequestRepository.save(request);
+        if (admin != null) {
+            adminAuditService.record(
+                    admin, "ORGANIZER_REQUEST_REJECTED", "ORGANIZER_REQUEST",
+                    requestId, "Organizer request rejected", rejectionReason
+            );
+        }
         return OrganizerRequestResponseDto.fromEntity(saved);
+    }
+
+    private void requirePending(OrganizerRequest request) {
+        if (request.getStatus() != OrganizerRequestStatus.PENDING) {
+            throw new ResponseStatusException(
+                    HttpStatus.CONFLICT,
+                    "Only pending organizer requests can be reviewed"
+            );
+        }
     }
 }

@@ -77,11 +77,11 @@ import { AuthService } from '../../services/auth.service';
               <!-- Admin Specific Link -->
               @if (authService.isAdmin()) {
                 <a 
-                  routerLink="/admin/requests" 
+                  routerLink="/admin/dashboard"
                   routerLinkActive="text-indigo-600 font-semibold" 
                   class="text-sm font-medium text-amber-600 hover:text-amber-700 font-semibold transition-colors flex items-center gap-1">
                   <span class="w-2 h-2 rounded-full bg-amber-500"></span>
-                  <span>Admin Requests</span>
+                  <span>Admin</span>
                 </a>
               }
             } @else {
@@ -241,10 +241,10 @@ import { AuthService } from '../../services/auth.service';
 
               @if (authService.isAdmin()) {
                 <a 
-                  routerLink="/admin/requests" 
+                  routerLink="/admin/dashboard"
                   (click)="closeMobileMenu()"
                   class="px-3 py-2 rounded-lg text-sm font-semibold text-amber-600 hover:bg-amber-50">
-                  Admin Requests
+                  Administration
                 </a>
               }
 

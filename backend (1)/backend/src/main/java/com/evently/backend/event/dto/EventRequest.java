@@ -3,12 +3,15 @@ package com.evently.backend.event.dto;
 import com.evently.backend.event.EventCategory;
 import com.evently.backend.event.EventStatus;
 import com.evently.backend.event.EventType;
+import jakarta.validation.constraints.DecimalMin;
+import jakarta.validation.constraints.Digits;
 import jakarta.validation.constraints.Min;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Size;
 
 import java.time.LocalDateTime;
+import java.math.BigDecimal;
 
 public record EventRequest(
         @NotBlank(message = "Event title is required")
@@ -35,6 +38,10 @@ public record EventRequest(
 
         @Size(max = 1000, message = "Poster URL cannot exceed 1000 characters")
         String posterUrl,
+
+        @DecimalMin(value = "0.00", message = "Ticket price cannot be negative")
+        @Digits(integer = 8, fraction = 2, message = "Ticket price can have up to 2 decimal places")
+        BigDecimal ticketPrice,
 
         @NotNull(message = "Event category is required")
         EventCategory category,

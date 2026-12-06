@@ -8,6 +8,7 @@ public record UserSummaryDto(
         String fullName,
         String email,
         String role,
+        boolean active,
         LocalDateTime createdAt
 ) {
     public static UserSummaryDto fromEntity(User user) {
@@ -16,6 +17,7 @@ public record UserSummaryDto(
                 user.getFullName(),
                 user.getEmail(),
                 user.getRole(),
+                user.isActive(),
                 user.getCreatedAt()
         );
     }

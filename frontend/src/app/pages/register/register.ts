@@ -1,10 +1,14 @@
-import { Component, OnInit, inject } from '@angular/core';
+import { ChangeDetectorRef, Component, DestroyRef, OnInit, inject } from '@angular/core';
+import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { FormsModule } from '@angular/forms';
 import { EventService } from '../../services/event.service';
 import { RegistrationApiService } from '../../services/registration-api.service';
 import { EventItem } from '../../models/event.model';
 import { Registration, RegistrationRecord } from '../../services/registration';
+import { PlatformInfoService } from '../../services/platform-info.service';
+import { AuthService } from '../../services/auth.service';
+import { defer, finalize } from 'rxjs';
 
 @Component({
   selector: 'app-register',
@@ -198,7 +202,7 @@ import { Registration, RegistrationRecord } from '../../services/registration';
                         <button 
                           type="button" 
                           (click)="changeTicketCount(1)"
-                          [disabled]="ticketCount >= 5"
+                          [disabled]="ticketCount >= maxTickets || (event.availableSeats !== undefined && ticketCount >= event.availableSeats)"
                           aria-label="Increase ticket count"
                           class="w-8 h-8 rounded-lg bg-white border border-slate-200 text-slate-700 hover:bg-slate-100 disabled:opacity-40 disabled:cursor-not-allowed flex items-center justify-center font-bold text-base transition-colors">
                           +
@@ -236,6 +240,14 @@ import { Registration, RegistrationRecord } from '../../services/registration';
                       <span>{{ apiError }}</span>
                     </div>
                   }
+                  @if (platformInfoError) {
+                    <div class="p-3.5 rounded-xl bg-amber-50 border border-amber-200 text-amber-800 text-xs">
+                      <p>{{ platformInfoError }}</p>
+                      <button type="button" class="mt-2 font-semibold underline" (click)="loadPlatformInfo()">
+                        Retry ticket settings
+                      </button>
+                    </div>
+                  }
 
                   <!-- Form Global Error Banner (if submission failed) -->
                   @if (hasAttemptedSubmit && !isFormValid()) {
@@ -251,7 +263,7 @@ import { Registration, RegistrationRecord } from '../../services/registration';
                   <div class="pt-2">
                     <button 
                       type="submit" 
-                      [disabled]="submitting"
+                      [disabled]="submitting || platformInfoLoading || !!platformInfoError || event.availableSeats === 0"
                       class="w-full py-4 px-6 rounded-2xl bg-indigo-600 hover:bg-indigo-700 active:bg-indigo-800 disabled:opacity-60 disabled:cursor-not-allowed text-white font-bold text-base transition-all shadow-md hover:shadow-indigo-600/25 cursor-pointer flex items-center justify-center gap-2 group">
                       @if (submitting) {
                         <svg class="animate-spin w-5 h-5 text-white" fill="none" viewBox="0 0 24 24">
@@ -344,6 +356,14 @@ import { Registration, RegistrationRecord } from '../../services/registration';
 
             </div>
           </div>
+        } @else if (eventLoadError) {
+          <div class="max-w-xl mx-auto my-16 bg-rose-50 rounded-3xl border border-rose-200 p-8 text-center">
+            <h1 class="text-xl font-bold text-rose-900">Unable to load this event</h1>
+            <p role="alert" class="text-sm text-rose-700 mt-2">{{ eventLoadError }}</p>
+            <button type="button" (click)="retryLoadEvent()" class="mt-5 px-5 py-2.5 rounded-xl bg-rose-600 text-white font-semibold text-sm">
+              Retry
+            </button>
+          </div>
         } @else {
           <!-- Event Not Found State -->
           <div class="max-w-xl mx-auto my-16 bg-white rounded-3xl border border-slate-200/80 p-8 sm:p-12 text-center shadow-sm">
@@ -380,15 +400,24 @@ export class RegisterComponent implements OnInit {
   private readonly eventService = inject(EventService);
   private readonly registrationService = inject(Registration);
   private readonly registrationApi = inject(RegistrationApiService);
+  private readonly platformInfo = inject(PlatformInfoService);
+  private readonly authService = inject(AuthService);
+  private readonly changeDetector = inject(ChangeDetectorRef);
+  private readonly destroyRef = inject(DestroyRef);
 
   eventId: string | null = null;
   event: EventItem | undefined = undefined;
   loading = false;
+  eventLoadError = '';
+  platformInfoLoading = true;
+  platformInfoError = '';
+  private eventRequestId = 0;
 
   fullName = '';
   email = '';
   phone = '';
   ticketCount = 1;
+  maxTickets = 5;
   agreeTerms = false;
 
   hasAttemptedSubmit = false;
@@ -397,50 +426,91 @@ export class RegisterComponent implements OnInit {
   touchedFields: Record<string, boolean> = {};
 
   ngOnInit(): void {
-    this.route.paramMap.subscribe((params) => {
+    const user = this.authService.currentUser();
+    if (user) {
+      this.fullName = user.fullName;
+      this.email = user.email;
+    }
+    this.loadPlatformInfo();
+    this.route.paramMap.pipe(takeUntilDestroyed(this.destroyRef)).subscribe((params) => {
       this.eventId = params.get('id');
-      if (this.eventId) {
-        // Try cache first, fall back to API
-        const cached = this.eventService.getEventById(this.eventId);
-        if (cached) {
-          this.event = cached;
-        } else {
-          const numericId = Number(this.eventId);
-          if (!isNaN(numericId)) {
-            this.loading = true;
-            this.eventService.fetchEventById(numericId).subscribe({
-              next: (ev) => {
-                this.event = ev;
-                this.loading = false;
-              },
-              error: () => {
-                this.event = undefined;
-                this.loading = false;
-              },
-            });
-          } else {
-            this.event = undefined;
-          }
-        }
-      } else {
-        this.event = undefined;
-      }
+      this.loadEvent(this.eventId);
+    });
+  }
+
+  loadPlatformInfo(): void {
+    this.platformInfoLoading = true;
+    this.platformInfoError = '';
+    this.changeDetector.markForCheck();
+    this.platformInfo.getInfo().subscribe({
+      next: (info) => {
+        this.maxTickets = Math.max(1, Math.min(5, info.maxTicketsPerRegistration));
+        this.ticketCount = Math.min(this.ticketCount, this.maxTickets);
+        this.platformInfoLoading = false;
+        this.changeDetector.markForCheck();
+      },
+      error: (error: Error) => {
+        this.platformInfoLoading = false;
+        this.platformInfoError = error.message || 'Unable to load ticket settings.';
+        this.changeDetector.markForCheck();
+      },
+    });
+  }
+
+  retryLoadEvent(): void {
+    this.loadEvent(this.eventId);
+  }
+
+  private loadEvent(id: string | null): void {
+    const requestId = ++this.eventRequestId;
+    this.event = undefined;
+    this.eventLoadError = '';
+    const numericId = Number(id);
+    if (!id || !Number.isSafeInteger(numericId) || numericId <= 0) {
+      this.loading = false;
+      this.eventLoadError = 'The event ID is invalid.';
+      this.changeDetector.markForCheck();
+      return;
+    }
+
+    this.loading = true;
+    this.changeDetector.markForCheck();
+    this.eventService.fetchEventById(numericId).subscribe({
+      next: (event) => {
+        if (requestId !== this.eventRequestId) return;
+        this.event = event;
+        const seatLimit = event.availableSeats == null || event.availableSeats === 0
+          ? this.maxTickets
+          : event.availableSeats;
+        this.ticketCount = Math.min(this.ticketCount, seatLimit);
+        this.loading = false;
+        this.changeDetector.markForCheck();
+      },
+      error: (error: unknown) => {
+        if (requestId !== this.eventRequestId) return;
+        this.loading = false;
+        this.eventLoadError = this.getLoadErrorMessage(error);
+        this.changeDetector.markForCheck();
+      },
     });
   }
 
   changeTicketCount(delta: number): void {
     const next = this.ticketCount + delta;
-    if (next >= 1 && next <= 5) {
+    const availableLimit = this.event?.availableSeats ?? this.maxTickets;
+    if (next >= 1 && next <= this.maxTickets && next <= availableLimit) {
       this.ticketCount = next;
     }
   }
 
   calculateTotal(): string {
     if (!this.event) return '$0';
-    if (this.event.price === 'Free') return 'Free';
-    const numeric = parseFloat(this.event.price.replace(/[^0-9.]/g, ''));
-    if (isNaN(numeric)) return this.event.price;
-    return `$${(numeric * this.ticketCount).toFixed(0)}`;
+    if (this.event.ticketPrice == null) return 'Price not set';
+    if (this.event.ticketPrice === 0) return 'Free';
+    return new Intl.NumberFormat('en-US', {
+      style: 'currency',
+      currency: 'USD',
+    }).format(this.event.ticketPrice * this.ticketCount);
   }
 
   onFieldBlur(fieldName: string): void {
@@ -476,9 +546,21 @@ export class RegisterComponent implements OnInit {
   }
 
   onSubmit(): void {
+    if (this.submitting) {
+      return;
+    }
+
     this.hasAttemptedSubmit = true;
     this.apiError = null;
 
+    if (this.event?.availableSeats === 0) {
+      this.apiError = 'This event is fully booked.';
+      return;
+    }
+    if (this.platformInfoLoading || this.platformInfoError) {
+      this.apiError = 'Ticket settings must be available before registration.';
+      return;
+    }
     if (!this.event || !this.isFormValid()) {
       return;
     }
@@ -491,16 +573,21 @@ export class RegisterComponent implements OnInit {
 
     this.submitting = true;
 
-    this.registrationApi
-      .register(numericEventId, {
+    defer(() =>
+      this.registrationApi.register(numericEventId, {
         attendeeName: this.fullName.trim(),
         attendeeEmail: this.email.trim(),
         ticketCount: this.ticketCount,
       })
+    )
+      .pipe(
+        finalize(() => {
+          this.submitting = false;
+          this.changeDetector.markForCheck();
+        })
+      )
       .subscribe({
         next: (response) => {
-          this.submitting = false;
-
           // Build a RegistrationRecord compatible with the success page
           const record: RegistrationRecord = {
             registrationId: `EVT-REG-${response.id}`,
@@ -523,10 +610,51 @@ export class RegisterComponent implements OnInit {
             state: { record },
           });
         },
-        error: (err: Error) => {
-          this.submitting = false;
-          this.apiError = err.message;
+        error: (error: unknown) => {
+          this.apiError = this.getErrorMessage(error);
         },
       });
+  }
+
+  private getErrorMessage(error: unknown): string {
+    if (error instanceof Error && error.message) {
+      return error.message;
+    }
+    if (typeof error === 'string' && error) {
+      return error;
+    }
+    if (typeof error === 'object' && error !== null) {
+      if ('error' in error && typeof error.error === 'string' && error.error) {
+        return error.error;
+      }
+      if ('error' in error && typeof error.error === 'object' && error.error !== null) {
+        if ('message' in error.error && typeof error.error.message === 'string') {
+          return error.error.message;
+        }
+        if ('detail' in error.error && typeof error.error.detail === 'string') {
+          return error.error.detail;
+        }
+      }
+      if ('message' in error && typeof error.message === 'string' && error.message) {
+        return error.message;
+      }
+      if ('detail' in error && typeof error.detail === 'string' && error.detail) {
+        return error.detail;
+      }
+    }
+    return 'Registration failed unexpectedly. Please try again.';
+  }
+
+  private getLoadErrorMessage(error: unknown): string {
+    if (typeof error === 'object' && error !== null && 'error' in error) {
+      const body = error.error;
+      if (typeof body === 'object' && body !== null && 'message' in body && typeof body.message === 'string') {
+        return body.message;
+      }
+    }
+    if (typeof error === 'object' && error !== null && 'status' in error && error.status === 0) {
+      return 'Cannot connect to the backend. Please try again.';
+    }
+    return 'The event could not be loaded. It may have been removed or is no longer available.';
   }
 }

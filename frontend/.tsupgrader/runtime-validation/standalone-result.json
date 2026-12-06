@@ -1,0 +1,98 @@
+{
+  "planHash": "dce5c542061747058b16b658ea47dbb227d6560150150c69417c8768b3f7c75b",
+  "phase": "standalone",
+  "recordedAtUtc": "2026-12-06T18:02:59.5731585Z",
+  "retryCount": 0,
+  "resetBaseline": false,
+  "complete": true,
+  "result": {
+    "setupSucceeded": true,
+    "setupDurationMs": 0,
+    "setupFailureOutput": null,
+    "assertions": [
+      {
+        "name": "angular-production-build",
+        "kind": "process",
+        "verificationMethod": "exit-code",
+        "passed": true,
+        "timedOut": false,
+        "skipped": false,
+        "skippedReason": null,
+        "exitCode": 0,
+        "outputSample": "\r\n\u003E frontend@0.0.0 build\r\n\u003E ng build\r\n\r\n\u001B[33m\u003E\u001B[39m Building...\r\n\u001B[32m\u221A\u001B[39m Building...\r\n\u001B[1mInitial chunk files\u001B[22m\u001B[2m | \u001B[22m\u001B[1mNames\u001B[22m        \u001B[2m | \u001B[22m \u001B[1mRaw size\u001B[22m\u001B[2m | \u001B[22m\u001B[1mEstimated transfer size\u001B[22m\r\n\u001B[32mmain-NXR4LE2P.js\u001B[39m   \u001B[2m | \u001B[22m\u001B[2mmain\u001B[22m         \u001B[2m | \u001B[22m\u001B[36m604.50 kB\u001B[39m\u001B[2m | \u001B[22m              \u001B[36m126.53 kB\u001B[39m\r\n\u001B[32mstyles-OOBAZCXV.css\u001B[39m\u001B[2m | \u001B[22m\u001B[2mstyles\u001B[22m       \u001B[2m | \u001B[22m \u001B[36m59.92 kB\u001B[39m\u001B[2m | \u001B[22m                \u001B[36m8.09 kB\u001B[39m\r\n\r\n\u001B[1m \u001B[22m                  \u001B[2m | \u001B[22m\u001B[1mInitial total\u001B[22m\u001B[2m | \u001B[22m\u001B[1m664.42 kB\u001B[22m\u001B[2m | \u001B[22m              \u001B[1m134.62 kB\u001B[22m\r\n\r\nApplication bundle generation complete. [4.255 seconds] - 2026-12-06T18:02:48.078Z\r\n\r\nOutput location: D:\\Projects\\EventDiscoverySystem\\frontend\\dist\\frontend\r\n\r\n",
+        "durationMs": 6304
+      },
+      {
+        "name": "guest-registration-tests",
+        "kind": "process",
+        "verificationMethod": "test-results",
+        "passed": true,
+        "timedOut": false,
+        "skipped": false,
+        "skippedReason": null,
+        "exitCode": 0,
+        "outputSample": "\r\n\u003E frontend@0.0.0 test\r\n\u003E ng test --watch=false\r\n\r\n\u001B[33m\u003E\u001B[39m Building...\r\n\u001B[32m\u221A\u001B[39m Building...\r\n\u001B[1mInitial chunk files\u001B[22m                                  \u001B[2m | \u001B[22m\u001B[1mNames\u001B[22m                                             \u001B[2m | \u001B[22m \u001B[1mRaw size\u001B[22m\r\n\u001B[32mspec-app-pages-home-home.js\u001B[39m                          \u001B[2m | \u001B[22m\u001B[2mspec-app-pages-home-home\u001B[22m                          \u001B[2m | \u001B[22m \u001B[36m80.94 kB\u001B[39m\u001B[2m | \u001B[22m\r\n\u001B[32mspec-app-pages-register-register.js\u001B[39m                  \u001B[2m | \u001B[22m\u001B[2mspec-app-pages-register-register\u001B[22m                  \u001B[2m | \u001B[22m \u001B[36m78.38 kB\u001B[39m\u001B[2m | \u001B[22m\r\n\u001B[32mstyles.css\u001B[39m                                           \u001B[2m | \u001B[22m\u001B[2mstyles\u001B[22m                                            \u001B[2m | \u001B[22m \u001B[36m74.48 kB\u001B[39m\u001B[2m | \u001B[22m\r\n\u001B[32mspec-app-pages-event-details-event-details.js\u001B[39m        \u001B[2m | \u001B[22m\u001B[2mspec-app-pages-event-details-event-details\u001B[22m        \u001B[2m | \u001B[22m \u001B[36m69.49 kB\u001B[39m\u001B[2m | \u001B[22m\r\n\u001B[32mspec-app-app.js\u001B[39m                                      \u001B[2m | \u001B[22m\u001B[2mspec-app-app\u001B[22m                                      \u001B[2m | \u001B[22m \u001B[36m58.91 kB\u001B[39m\u001B[2m | \u001B[22m\r\n\u001B[32mspec-app-pages-signup-signup.js\u001B[39m                      \u001B[2m | \u001B[22m\u001B[2mspec-app-pages-signup-signup\u001B[22m                      \u001B[2m | \u001B[22m \u001B[36m56.21 kB\u001B[39m\u001B[2m | \u001B[22m\r\n\u001B[32mspec-app-pages-organizer-event-form-event-form.js\u001B[39m    \u001B[2m | \u001B[22m\u001B[2mspec-app-pages-organizer-event-form-event-form\u001B[22m    \u001B[2m | \u001B[22m \u001B[36m52.61 kB\u001B[39m\u001B[2m | \u001B[22m\r\n\u001B[32mspec-app-pages-my-registrations-my-registrations.js\u001B[39m  \u001B[2m | \u001B[22m\u001B[2mspec-app-pages-my-registrations-my-registrations\u001B[22m  \u001B[2m | \u001B[22m \u001B[36m45.95 kB\u001B[39m\u001B[2m | \u001B[22m\r\n\u001B[32mspec-app-pages-login-login.js\u001B[39m                        \u001B[2m | \u001B[22m\u001B[2mspec-app-pages-login-login\u001B[22m                        \u001B[2m | \u001B[22m \u001B[36m42.57 kB\u001B[39m\u001B[2m | \u001B[22m\r\n\u001B[32mspec-app-pages-admin-admin-requests-admin-requests.js\u001B[39m\u001B[2m | \u001B[22m\u001B[2mspec-app-pages-admin-admin-requests-admin-requests\u001B[22m\u001B[2m | \u001B[22m \u001B[36m38.01 kB\u001B[39m\u001B[2m | \u001B[22m\r\n\u001B[32mspec-app-pages-admin-admin-users.js\u001B[39m                  \u001B[2m | \u001B[22m\u001B[2mspec-app-pages-admin-admin-users\u001B[22m                  \u001B[2m | \u001B[22m \u001B[36m36.55 kB\u001B[39m\u001B[2m | \u001B[22m\r\n\u001B[32mspec-app-pages-admin-admin-settings.js\u001B[39m               \u001B[2m | \u001B[22m\u001B[2mspec-app-pages-admin-admin-settings\u001B[22m               \u001B[2m | \u001B[22m \u001B[36m35.14 kB\u001B[39m\u001B[2m | \u001B[22m\r\n\u001B[32mspec-app-pages-request-organizer-request-organizer.js\u001B[39m\u001B[2m | \u001B[22m\u001B[2mspec-app-pages-request-organizer-request-organizer\u001B[22m\u001B[2m | \u001B[22m \u001B[36m33.56 kB\u001B[39m\u001B[2m | \u001B[22m\r\n\u001B[32mspec-app-pages-admin-admin-analytics.js\u001B[39m              \u001B[2m | \u001B[22m\u001B[2mspec-app-pages-admin-admin-analytics\u001B[22m              \u001B[2m | \u001B[22m \u001B[36m32.61 kB\u001B[39m\u001B[2m | \u001B[22m\r\n\u001B[32mspec-app-pages-admin-admin-reports.js\u001B[39m                \u001B[2m | \u001B[22m\u001B[2mspec-app-pages-admin-admin-reports\u001B[22m                \u001B[2m | \u001B[22m \u001B[36m29.99 kB\u001B[39m\u001B[2m | \u001B[22m\r\n\u001B[32mspec-app-pages-admin-admin-events.js\u001B[39m                 \u001B[2m | \u001B[22m\u001B[2mspec-app-pages-admin-admin-events\u001B[22m                 \u001B[2m | \u001B[22m \u001B[36m28.69 kB\u001B[39m\u001B[2m | \u001B[22m\r\n\u001B[32mspec-app-pages-admin-admin-dashboard.js\u001B[39m              \u001B[2m | \u001B[22m\u001B[2mspec-app-pages-admin-admin-dashboard\u001B[22m              \u001B[2m | \u001B[22m \u001B[36m24.02 kB\u001B[39m\u001B[2m | \u001B[22m\r\n\u001B[32mspec-app-pages-admin-admin-registrations.js\u001B[39m          \u001B[2m | \u001B[22m\u001B[2mspec-app-pages-admin-admin-registrations\u001B[22m          \u001B[2m | \u001B[22m \u001B[36m22.77 kB\u001B[39m\u001B[2m | \u001B[22m\r\n\u001B[32mspec-app-pages-admin-admin-audit-logs.js\u001B[39m             \u001B[2m | \u001B[22m\u001B[2mspec-app-pages-admin-admin-audit-logs\u001B[22m             \u001B[2m | \u001B[22m \u001B[36m18.54 kB\u001B[39m\u001B[2m | \u001B[22m\r\n\u001B[32mchunk-T74CD5H4.js\u001B[39m                                    \u001B[2m | \u001B[22m\u001B[2m-\u001B[22m                                                 \u001B[2m | \u001B[22m \u001B[36m10.02 kB\u001B[39m\u001B[2m | \u001B[22m\r\n\u001B[32mchunk-TOSYVT24.js\u001B[39m                                    \u001B[2m | \u001B[22m\u001B[2m-\u001B[22m                                                 \u001B[2m | \u001B[22m  \u001B[36m8.46 kB\u001B[39m\u001B[2m | \u001B[22m\r\n\u001B[32mchunk-V2HOS46Z.js\u001B[39m                                    \u001B[2m | \n\u2026[truncated]",
+        "durationMs": 11373,
+        "testResults": {
+          "testFramework": "vitest",
+          "runnerDetectedFrom": "package_json",
+          "testsTotal": 95,
+          "testsPassed": 95,
+          "testsFailed": 0,
+          "testsSkipped": 0,
+          "parseFailed": false
+        }
+      },
+      {
+        "name": "dev-server-serves-home",
+        "kind": "http-probe",
+        "verificationMethod": "http-status",
+        "passed": true,
+        "timedOut": false,
+        "skipped": false,
+        "skippedReason": null,
+        "exitCode": null,
+        "outputSample": "HTTP 200\n\u003C!doctype html\u003E\n\u003Chtml lang=\u0022en\u0022\u003E\n\u003Chead\u003E\n  \u003Cscript type=\u0022module\u0022 src=\u0022/@vite/client\u0022\u003E\u003C/script\u003E\n\n  \u003Cmeta charset=\u0022utf-8\u0022\u003E\n  \u003Ctitle\u003EEvently \u2014 Discover Events That Inspire You\u003C/title\u003E\n  \u003Cbase href=\u0022/\u0022\u003E\n  \u003Cmeta name=\u0022viewport\u0022 content=\u0022width=device-width, initial-scale=1\u0022\u003E\n  \u003Cmeta name=\u0022description\u0022 content=\u0022Discover top technology, music, business, education, and sports events. Find and register for live and virtual experiences with Evently.\u0022\u003E\n  \u003Clink rel=\u0022icon\u0022 type=\u0022image/x-icon\u0022 href=\u0022favicon.ico\u0022\u003E\n  \u003Clink rel=\u0022preconnect\u0022 href=\u0022https://fonts.googleapis.com\u0022\u003E\n  \u003Clink rel=\u0022preconnect\u0022 href=\u0022https://fonts.gstatic.com\u0022 crossorigin=\u0022\u0022\u003E\n  \u003Clink href=\u0022https://fonts.googleapis.com/css2?family=Plus\u002BJakarta\u002BSans:wght@400;500;600;700;800\u0026amp;display=swap\u0022 rel=\u0022stylesheet\u0022\u003E\n\u003Clink rel=\u0022stylesheet\u0022 href=\u0022styles.css\u0022\u003E\u003C/head\u003E\n\u003Cbody class=\u0022bg-white text-slate-900 font-sans\u0022\u003E\n  \u003Capp-root\u003E\u003C/app-root\u003E\n\u003Cscript src=\u0022main.js\u0022 type=\u0022module\u0022\u003E\u003C/script\u003E\u003C/body\u003E\n\u003C/html\u003E\n",
+        "durationMs": 28
+      }
+    ],
+    "executions": [
+      {
+        "source": "angular-production-build",
+        "resolvedExecutable": "C:\\Program Files\\nodejs\\npm.CMD",
+        "args": [
+          "run",
+          "build"
+        ],
+        "cwd": "D:\\Projects\\EventDiscoverySystem\\frontend",
+        "env": {},
+        "prependPath": [],
+        "platform": "win32"
+      },
+      {
+        "source": "guest-registration-tests",
+        "resolvedExecutable": "C:\\Program Files\\nodejs\\npm.CMD",
+        "args": [
+          "test",
+          "--",
+          "--watch=false"
+        ],
+        "cwd": "D:\\Projects\\EventDiscoverySystem\\frontend",
+        "env": {},
+        "prependPath": [],
+        "platform": "win32"
+      },
+      {
+        "source": "dev-server-serves-home",
+        "resolvedExecutable": "C:\\Program Files\\nodejs\\npm.CMD",
+        "args": [
+          "start"
+        ],
+        "cwd": "D:\\Projects\\EventDiscoverySystem\\frontend",
+        "env": {},
+        "prependPath": [],
+        "platform": "win32"
+      }
+    ]
+  }
+}

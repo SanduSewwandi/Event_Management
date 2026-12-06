@@ -1,12 +1,16 @@
-import { Component, OnInit, inject, ChangeDetectorRef } from '@angular/core';
+import { Component, DestroyRef, OnInit, inject, ChangeDetectorRef } from '@angular/core';
+import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { ActivatedRoute, RouterLink } from '@angular/router';
 import { EventService } from '../../services/event.service';
 import { EventItem } from '../../models/event.model';
+import { FormsModule } from '@angular/forms';
+import { AuthService } from '../../services/auth.service';
+import { ReportApiService } from '../../services/report-api.service';
 
 @Component({
   selector: 'app-event-details',
   standalone: true,
-  imports: [RouterLink],
+  imports: [RouterLink, FormsModule],
   template: `
     <div class="min-h-screen bg-slate-50/50 pb-20">
       <!-- Breadcrumb Bar -->
@@ -129,7 +133,13 @@ import { EventItem } from '../../models/event.model';
                     <div>
                       <h2 class="text-xs font-semibold text-slate-400 uppercase tracking-wider">Attendance</h2>
                       <p class="text-sm font-bold text-slate-900 mt-0.5">{{ event.capacity ? event.capacity + ' Max Capacity' : 'General Admission' }}</p>
-                      <p class="text-xs text-emerald-600 font-medium mt-0.5">Spots available</p>
+                      @if (event.availableSeats !== undefined) {
+                        <p class="text-xs font-medium mt-0.5" [class]="event.availableSeats > 0 ? 'text-emerald-600' : 'text-rose-600'">
+                          {{ event.availableSeats > 0 ? event.availableSeats + ' spots available' : 'Sold out' }}
+                        </p>
+                      } @else {
+                        <p class="text-xs text-slate-500 font-medium mt-0.5">Availability unavailable</p>
+                      }
                     </div>
                   </div>
                 </div>
@@ -238,14 +248,20 @@ import { EventItem } from '../../models/event.model';
                   </div>
 
                   <!-- Registration Action Button (navigates to registration page) -->
-                  <a 
-                    [routerLink]="['/events', event.id, 'register']"
-                    class="w-full py-4 px-6 rounded-2xl bg-indigo-600 hover:bg-indigo-700 active:bg-indigo-800 text-white font-bold text-sm sm:text-base transition-all shadow-md hover:shadow-indigo-600/25 cursor-pointer flex items-center justify-center gap-2 group">
-                    <span>Register Now</span>
-                    <svg class="w-4 h-4 transition-transform group-hover:translate-x-1" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
-                      <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M14 5l7 7m0 0l-7 7m7-7H3"></path>
-                    </svg>
-                  </a>
+                  @if (event.availableSeats === 0) {
+                    <span class="w-full py-4 px-6 rounded-2xl bg-slate-200 text-slate-500 font-bold text-sm sm:text-base text-center">
+                      Sold Out
+                    </span>
+                  } @else {
+                    <a
+                      [routerLink]="['/events', event.id, 'register']"
+                      class="w-full py-4 px-6 rounded-2xl bg-indigo-600 hover:bg-indigo-700 active:bg-indigo-800 text-white font-bold text-sm sm:text-base transition-all shadow-md hover:shadow-indigo-600/25 cursor-pointer flex items-center justify-center gap-2 group">
+                      <span>Register Now</span>
+                      <svg class="w-4 h-4 transition-transform group-hover:translate-x-1" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
+                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M14 5l7 7m0 0l-7 7m7-7H3"></path>
+                      </svg>
+                    </a>
+                  }
 
                   <!-- Card Benefits Checklist -->
                   <div class="space-y-2.5 pt-2 text-xs text-slate-600 border-t border-slate-100">
@@ -279,10 +295,60 @@ import { EventItem } from '../../models/event.model';
                       <span class="text-sm font-semibold text-slate-900 truncate block">{{ event.organizer }}</span>
                     </div>
                   </div>
+                  <div class="border-t border-slate-100 pt-4">
+                      @if (auth.isLoggedIn()) {
+                        @if (reportSubmitted) {
+                          <p role="status" class="rounded-lg bg-emerald-50 p-3 text-xs text-emerald-800">Thank you. Your report was sent to the moderation team.</p>
+                        } @else {
+                          @if (reportError) { <p role="alert" class="mb-2 text-xs text-rose-700">{{ reportError }}</p> }
+                          @if (!showReportForm) {
+                            <button type="button" (click)="showReportForm = true" class="text-xs font-semibold text-slate-500 underline hover:text-indigo-700">
+                              Report this event or organizer
+                            </button>
+                          } @else {
+                            <form (ngSubmit)="submitReport()" class="space-y-2">
+                              <label for="report-target" class="sr-only">Report target</label>
+                              <select id="report-target" name="reportTarget" [(ngModel)]="reportTarget"
+                                class="w-full rounded-lg border border-slate-300 px-3 py-2 text-xs">
+                                <option value="EVENT">This event</option>
+                                @if (event.organizerId) { <option value="ORGANIZER">This organizer</option> }
+                              </select>
+                              <label for="report-reason" class="sr-only">Report reason</label>
+                              <input id="report-reason" name="reportReason" [(ngModel)]="reportReason" required maxlength="150"
+                                placeholder="Brief reason for reporting"
+                                class="w-full rounded-lg border border-slate-300 px-3 py-2 text-xs">
+                              <label for="report-details" class="sr-only">Additional report details</label>
+                              <textarea id="report-details" name="reportDetails" [(ngModel)]="reportDetails" maxlength="2000" rows="2"
+                                placeholder="Additional details (optional)"
+                                class="w-full rounded-lg border border-slate-300 px-3 py-2 text-xs"></textarea>
+                              <div class="flex gap-2">
+                                <button type="submit" [disabled]="reportSubmitting || !reportReason.trim()"
+                                  class="rounded-lg bg-indigo-600 px-3 py-2 text-xs font-semibold text-white disabled:opacity-50">
+                                  {{ reportSubmitting ? 'Sending…' : 'Submit report' }}
+                                </button>
+                                <button type="button" (click)="showReportForm = false" class="rounded-lg border px-3 py-2 text-xs">Cancel</button>
+                              </div>
+                            </form>
+                          }
+                        }
+                      } @else {
+                        <a routerLink="/login" class="text-xs font-semibold text-slate-500 underline hover:text-indigo-700">
+                          Sign in to report this event or organizer
+                        </a>
+                      }
+                  </div>
                 </div>
               </aside>
 
             </div>
+          </div>
+        } @else if (loadError) {
+          <div class="max-w-xl mx-auto my-16 bg-rose-50 rounded-3xl border border-rose-200 p-8 text-center">
+            <h1 class="text-xl font-bold text-rose-900">Unable to load this event</h1>
+            <p role="alert" class="text-sm text-rose-700 mt-2">{{ loadError }}</p>
+            <button type="button" (click)="retryLoadEvent()" class="mt-5 px-5 py-2.5 rounded-xl bg-rose-600 text-white font-semibold text-sm">
+              Retry
+            </button>
           </div>
         } @else {
           <!-- NOT FOUND STATE -->
@@ -317,42 +383,110 @@ import { EventItem } from '../../models/event.model';
 export class EventDetailsComponent implements OnInit {
   private readonly route = inject(ActivatedRoute);
   private readonly eventService = inject(EventService);
+  private readonly changeDetector = inject(ChangeDetectorRef);
+  private readonly destroyRef = inject(DestroyRef);
+  readonly auth = inject(AuthService);
+  private readonly reportApi = inject(ReportApiService);
 
   eventId: string | null = null;
   event: EventItem | undefined = undefined;
   loading = false;
+  loadError = '';
+  private eventRequestId = 0;
+  showReportForm = false;
+  reportTarget: 'EVENT' | 'ORGANIZER' = 'EVENT';
+  reportReason = '';
+  reportDetails = '';
+  reportSubmitting = false;
+  reportSubmitted = false;
+  reportError = '';
 
   ngOnInit(): void {
-    this.route.paramMap.subscribe((params) => {
+    this.route.paramMap.pipe(takeUntilDestroyed(this.destroyRef)).subscribe((params) => {
       this.eventId = params.get('id');
-      if (this.eventId) {
-        // Try the in-memory cache first (available if user navigated from home)
-        const cached = this.eventService.getEventById(this.eventId);
-        if (cached) {
-          this.event = cached;
-        } else {
-          // Fall back to a direct API fetch (e.g. direct URL navigation)
-          const numericId = Number(this.eventId);
-          if (!isNaN(numericId)) {
-            this.loading = true;
-            this.eventService.fetchEventById(numericId).subscribe({
-              next: (ev) => {
-                this.event = ev;
-                this.loading = false;
-              },
-              error: () => {
-                this.event = undefined;
-                this.loading = false;
-              },
-            });
-          } else {
-            this.event = undefined;
-          }
-        }
-      } else {
-        this.event = undefined;
-      }
+      this.reportTarget = 'EVENT';
+      this.reportSubmitted = false;
+      this.reportError = '';
+      this.loadEvent(this.eventId);
     });
+  }
+
+  retryLoadEvent(): void {
+    this.loadEvent(this.eventId);
+  }
+
+  private loadEvent(id: string | null): void {
+    const requestId = ++this.eventRequestId;
+    this.event = undefined;
+    this.loadError = '';
+    const numericId = Number(id);
+    if (!id || !Number.isSafeInteger(numericId) || numericId <= 0) {
+      this.loading = false;
+      this.loadError = 'The event ID is invalid.';
+      this.changeDetector.markForCheck();
+      return;
+    }
+
+    this.loading = true;
+    this.changeDetector.markForCheck();
+    this.eventService.fetchEventById(numericId).subscribe({
+      next: (event) => {
+        if (requestId !== this.eventRequestId) return;
+        this.event = event;
+        this.loading = false;
+        this.changeDetector.markForCheck();
+      },
+      error: (error: unknown) => {
+        if (requestId !== this.eventRequestId) return;
+        this.loading = false;
+        this.loadError = this.getLoadErrorMessage(error);
+        this.changeDetector.markForCheck();
+      },
+    });
+  }
+
+  submitReport(): void {
+    if (!this.event || !this.reportReason.trim()) return;
+    const targetId = this.reportTarget === 'EVENT'
+      ? Number(this.event.id)
+      : this.event.organizerId;
+    if (!targetId) {
+      this.reportError = 'This organizer cannot be reported from this event.';
+      return;
+    }
+    this.reportSubmitting = true;
+    this.reportError = '';
+    this.reportApi.submit({
+      targetType: this.reportTarget,
+      targetId,
+      reason: this.reportReason.trim(),
+      details: this.reportDetails.trim() || undefined,
+    }).subscribe({
+      next: () => {
+        this.reportSubmitting = false;
+        this.reportSubmitted = true;
+        this.showReportForm = false;
+        this.changeDetector.markForCheck();
+      },
+      error: (error: Error) => {
+        this.reportSubmitting = false;
+        this.reportError = error.message;
+        this.changeDetector.markForCheck();
+      },
+    });
+  }
+
+  private getLoadErrorMessage(error: unknown): string {
+    if (typeof error === 'object' && error !== null && 'error' in error) {
+      const body = error.error;
+      if (typeof body === 'object' && body !== null && 'message' in body && typeof body.message === 'string') {
+        return body.message;
+      }
+    }
+    if (typeof error === 'object' && error !== null && 'status' in error && error.status === 0) {
+      return 'Cannot connect to the backend. Please try again.';
+    }
+    return 'The event could not be loaded. It may have been removed or is no longer available.';
   }
 
   getCategoryBadgeClass(category: string): string {

@@ -100,6 +100,17 @@ class RegistrationConcurrencyTest {
         return saved;
     }
 
+    private User createAttendee(String name, String email) {
+        User attendee = userRepository.save(new User(
+                name,
+                email,
+                "HashPassword123!",
+                UserRole.USER
+        ));
+        createdUserIds.add(attendee.getId());
+        return attendee;
+    }
+
     @Test
     void testNormalRegistration() {
         Event event = createPublishedEvent("Normal Registration Event", 5);
@@ -198,17 +209,21 @@ class RegistrationConcurrencyTest {
     @Test
     void testMultiTicketCancellationAndReactivation() {
         Event event = createPublishedEvent("Cancellation Multi-Ticket Event", 4);
+        User attendeeOne = createAttendee("User One", "user1_" + UUID.randomUUID() + "@example.com");
+        String attendeeOneEmail = attendeeOne.getEmail();
 
         // 1. Register with 3 tickets (1 seat remaining)
         RegistrationResponse r1 = registrationService.register(
                 event.getId(),
-                new RegistrationRequest("User One", "user1@example.com", 3)
+                new RegistrationRequest("User One", attendeeOneEmail, 3),
+                attendeeOne
         );
         assertEquals(3, r1.ticketCount());
         assertEquals(3, registrationRepository.sumTicketsByEventIdAndStatus(event.getId(), RegistrationStatus.CONFIRMED));
 
         // 2. Cancel registration -> releases all 3 tickets (4 remaining)
-        RegistrationResponse cancelled = registrationService.cancel(r1.id(), null);
+        RegistrationResponse cancelled = registrationService.cancel(
+                r1.id(), attendeeOne);
         assertEquals(RegistrationStatus.CANCELLED, cancelled.status());
         assertEquals(0, registrationRepository.sumTicketsByEventIdAndStatus(event.getId(), RegistrationStatus.CONFIRMED));
 
@@ -224,7 +239,8 @@ class RegistrationConcurrencyTest {
         ResponseStatusException ex = assertThrows(ResponseStatusException.class, () ->
                 registrationService.register(
                         event.getId(),
-                        new RegistrationRequest("User One", "user1@example.com", 3)
+                        new RegistrationRequest("User One", attendeeOneEmail, 3),
+                        attendeeOne
                 )
         );
         assertEquals(HttpStatus.CONFLICT, ex.getStatusCode());
@@ -233,7 +249,8 @@ class RegistrationConcurrencyTest {
         // 5. User One reactivates with 2 tickets -> succeeds
         RegistrationResponse reactivated = registrationService.register(
                 event.getId(),
-                new RegistrationRequest("User One Reactivated", "user1@example.com", 2)
+                new RegistrationRequest("User One Reactivated", attendeeOneEmail, 2),
+                attendeeOne
         );
         assertEquals(RegistrationStatus.CONFIRMED, reactivated.status());
         assertEquals(2, reactivated.ticketCount());
@@ -278,23 +295,28 @@ class RegistrationConcurrencyTest {
     @Test
     void testCancelledRegistrationReactivationUnderCapacity() {
         Event event = createPublishedEvent("Reactivation Test Event", 1);
+        User attendeeOne = createAttendee("User One", "user1_" + UUID.randomUUID() + "@example.com");
+        String attendeeOneEmail = attendeeOne.getEmail();
 
         // 1. Register user
         RegistrationResponse r1 = registrationService.register(
                 event.getId(),
-                new RegistrationRequest("User One", "user1@example.com")
+                new RegistrationRequest("User One", attendeeOneEmail),
+                attendeeOne
         );
         assertEquals(RegistrationStatus.CONFIRMED, r1.status());
 
         // 2. User cancels registration
-        RegistrationResponse cancelled = registrationService.cancel(r1.id(), null);
+        RegistrationResponse cancelled = registrationService.cancel(
+                r1.id(), attendeeOne);
         assertEquals(RegistrationStatus.CANCELLED, cancelled.status());
         assertEquals(0, registrationRepository.countByEventIdAndStatus(event.getId(), RegistrationStatus.CONFIRMED));
 
         // 3. Reactivate by registering again
         RegistrationResponse reactivated = registrationService.register(
                 event.getId(),
-                new RegistrationRequest("User One Updated", "user1@example.com")
+                new RegistrationRequest("User One Updated", attendeeOneEmail),
+                attendeeOne
         );
         assertEquals(RegistrationStatus.CONFIRMED, reactivated.status());
         assertEquals(r1.id(), reactivated.id());

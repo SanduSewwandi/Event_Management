@@ -297,8 +297,10 @@ export class LoginComponent implements OnInit {
           this.isLoading.set(false);
           this.welcomeName.set(response.fullName);
           this.submittedSuccessfully.set(true);
-          // Redirect to home after a short delay so the user sees the success state
-          setTimeout(() => this.router.navigate(['/']), 1500);
+          const destination = this.authService.isAdmin()
+            ? ['/admin/dashboard']
+            : ['/'];
+          setTimeout(() => this.router.navigate(destination), 1500);
         },
         error: (err: Error) => {
           this.isLoading.set(false);

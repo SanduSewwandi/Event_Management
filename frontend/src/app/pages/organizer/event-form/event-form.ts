@@ -1,8 +1,9 @@
-import { Component, OnInit, inject } from '@angular/core';
+import { ChangeDetectorRef, Component, OnInit, inject } from '@angular/core';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { FormsModule } from '@angular/forms';
 import { EventService } from '../../../services/event.service';
 import { EventCreateUpdateDto, ApiEvent } from '../../../models/event.model';
+import { PlatformInfoService } from '../../../services/platform-info.service';
 
 @Component({
   selector: 'app-event-form',
@@ -90,14 +91,9 @@ import { EventCreateUpdateDto, ApiEvent } from '../../../models/event.model';
                   name="category"
                   [(ngModel)]="category"
                   class="w-full px-4 py-3 rounded-xl border border-slate-200 text-sm text-slate-900 bg-slate-50/50 focus:bg-white focus:border-indigo-600 focus:ring-2 focus:ring-indigo-100 outline-none transition-all cursor-pointer">
-                  <option value="TECHNOLOGY">Technology</option>
-                  <option value="EDUCATION">Education</option>
-                  <option value="BUSINESS">Business</option>
-                  <option value="MUSIC">Music</option>
-                  <option value="SPORTS">Sports</option>
-                  <option value="ART_AND_CULTURE">Art & Culture</option>
-                  <option value="COMMUNITY">Community</option>
-                  <option value="OTHER">Other</option>
+                  @for (availableCategory of availableCategories; track availableCategory) {
+                    <option [value]="availableCategory">{{ formatCategory(availableCategory) }}</option>
+                  }
                 </select>
               </div>
 
@@ -212,6 +208,22 @@ import { EventCreateUpdateDto, ApiEvent } from '../../../models/event.model';
                     placeholder="e.g. 150"
                     class="w-full px-4 py-3 rounded-xl border border-slate-200 text-sm text-slate-900 bg-slate-50/50 focus:bg-white focus:border-indigo-600 focus:ring-2 focus:ring-indigo-100 outline-none transition-all" />
                 </div>
+
+                <div>
+                  <label for="ticketPrice" class="block text-sm font-semibold text-slate-700 mb-1.5">
+                    Ticket Price (USD)
+                  </label>
+                  <input
+                    type="number"
+                    id="ticketPrice"
+                    name="ticketPrice"
+                    [(ngModel)]="ticketPrice"
+                    min="0"
+                    step="0.01"
+                    placeholder="0.00"
+                    class="w-full px-4 py-3 rounded-xl border border-slate-200 text-sm text-slate-900 bg-slate-50/50 focus:bg-white focus:border-indigo-600 focus:ring-2 focus:ring-indigo-100 outline-none transition-all" />
+                  <p class="mt-1 text-xs text-slate-500">Enter 0 for a free event. Leave blank if the price is not set.</p>
+                </div>
               </div>
 
               <div>
@@ -315,6 +327,8 @@ export class EventFormComponent implements OnInit {
   private readonly route = inject(ActivatedRoute);
   private readonly router = inject(Router);
   private readonly eventService = inject(EventService);
+  private readonly platformInfo = inject(PlatformInfoService);
+  private readonly changeDetector = inject(ChangeDetectorRef);
 
   isEditMode = false;
   eventId: number | null = null;
@@ -324,6 +338,10 @@ export class EventFormComponent implements OnInit {
   // Form Fields
   title = '';
   category: EventCreateUpdateDto['category'] = 'TECHNOLOGY';
+  availableCategories = [
+    'TECHNOLOGY', 'EDUCATION', 'BUSINESS', 'MUSIC',
+    'SPORTS', 'ART_AND_CULTURE', 'COMMUNITY', 'OTHER',
+  ];
   description = '';
   startDate = '';
   startTime = '09:00';
@@ -333,9 +351,26 @@ export class EventFormComponent implements OnInit {
   location = '';
   onlineMeetingLink = '';
   capacity = 100;
+  ticketPrice: number | null = 0;
   posterUrl = '';
 
   ngOnInit(): void {
+    this.platformInfo.getInfo().subscribe({
+      next: (info) => {
+        this.availableCategories = info.categories;
+        if (this.isEditMode && !this.availableCategories.includes(this.category)) {
+          this.availableCategories = [...this.availableCategories, this.category];
+        }
+        if (!this.isEditMode && !this.availableCategories.includes(this.category) && this.availableCategories.length) {
+          this.category = this.availableCategories[0] as EventCreateUpdateDto['category'];
+        }
+        this.changeDetector.markForCheck();
+      },
+      error: (error: Error) => {
+        this.errorMessage = error.message;
+        this.changeDetector.markForCheck();
+      },
+    });
     const idParam = this.route.snapshot.paramMap.get('id');
     if (idParam) {
       this.isEditMode = true;
@@ -354,9 +389,13 @@ export class EventFormComponent implements OnInit {
       next: (event: ApiEvent) => {
         this.title = event.title;
         this.category = event.category;
+        if (!this.availableCategories.includes(event.category)) {
+          this.availableCategories = [...this.availableCategories, event.category];
+        }
         this.description = event.description;
         this.location = event.location;
         this.capacity = event.capacity;
+        this.ticketPrice = event.ticketPrice ?? null;
         this.eventType = event.eventType ?? 'PHYSICAL';
         this.onlineMeetingLink = event.onlineMeetingLink ?? '';
         this.posterUrl = event.posterUrl ?? '';
@@ -372,11 +411,18 @@ export class EventFormComponent implements OnInit {
           this.endDate = end.toISOString().slice(0, 10);
           this.endTime = end.toTimeString().slice(0, 5);
         }
+        this.changeDetector.markForCheck();
       },
       error: (err) => {
         this.errorMessage = 'Failed to load event details.';
+        this.changeDetector.markForCheck();
       },
     });
+  }
+
+  formatCategory(category: string): string {
+    return category.replaceAll('_', ' ').toLowerCase()
+      .replace(/\b\w/g, (letter) => letter.toUpperCase());
   }
 
   submitForm(targetStatus: 'DRAFT' | 'PUBLISHED'): void {
@@ -401,6 +447,14 @@ export class EventFormComponent implements OnInit {
     }
     if (!this.capacity || this.capacity <= 0) {
       this.errorMessage = 'Capacity must be a positive number of seats.';
+      return;
+    }
+    if (this.ticketPrice !== null && (
+      !Number.isFinite(this.ticketPrice)
+      || this.ticketPrice < 0
+      || Math.round(this.ticketPrice * 100) !== this.ticketPrice * 100
+    )) {
+      this.errorMessage = 'Ticket price must be zero or a positive amount with up to two decimal places.';
       return;
     }
 
@@ -428,6 +482,7 @@ export class EventFormComponent implements OnInit {
       onlineMeetingLink: this.onlineMeetingLink.trim() || undefined,
       posterUrl: this.posterUrl.trim() || undefined,
       capacity: Number(this.capacity),
+      ticketPrice: this.ticketPrice === null ? null : Number(this.ticketPrice),
       status: targetStatus,
     };
 
@@ -437,22 +492,26 @@ export class EventFormComponent implements OnInit {
       this.eventService.updateOrganizerEvent(this.eventId, payload).subscribe({
         next: () => {
           this.isSubmitting = false;
+          this.changeDetector.markForCheck();
           this.router.navigate(['/organizer/events']);
         },
         error: (err) => {
           this.isSubmitting = false;
           this.errorMessage = err.message ?? 'Failed to update event.';
+          this.changeDetector.markForCheck();
         },
       });
     } else {
       this.eventService.createOrganizerEvent(payload).subscribe({
         next: () => {
           this.isSubmitting = false;
+          this.changeDetector.markForCheck();
           this.router.navigate(['/organizer/events']);
         },
         error: (err) => {
           this.isSubmitting = false;
           this.errorMessage = err.message ?? 'Failed to create event.';
+          this.changeDetector.markForCheck();
         },
       });
     }

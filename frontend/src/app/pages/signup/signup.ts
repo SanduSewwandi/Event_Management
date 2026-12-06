@@ -1,7 +1,8 @@
-import { Component, inject } from '@angular/core';
+import { ChangeDetectorRef, Component, inject } from '@angular/core';
 import { RouterLink, Router } from '@angular/router';
 import { FormsModule } from '@angular/forms';
 import { AuthService } from '../../services/auth.service';
+import { defer, finalize } from 'rxjs';
 
 @Component({
   selector: 'app-signup',
@@ -279,6 +280,7 @@ import { AuthService } from '../../services/auth.service';
 export class SignupComponent {
   private readonly authService = inject(AuthService);
   private readonly router = inject(Router);
+  private readonly changeDetector = inject(ChangeDetectorRef);
 
   fullName = '';
   email = '';
@@ -386,36 +388,69 @@ export class SignupComponent {
   }
 
   onSubmit(): void {
+    if (this.isLoading) return;
+
     this.hasAttemptedSubmit = true;
     this.serverError = '';
 
     if (!this.isFormValid()) return;
 
-    // Guard against duplicate submissions while a request is in flight
-    if (this.isLoading) return;
-
     this.isLoading = true;
 
     // Send only fullName, email, password — confirmPassword is frontend-only
-    this.authService
-      .register({
+    defer(() =>
+      this.authService.register({
         fullName: this.fullName.trim(),
         email: this.email.trim(),
         password: this.password,
       })
+    )
+      .pipe(
+        finalize(() => {
+          this.isLoading = false;
+          this.changeDetector.markForCheck();
+        })
+      )
       .subscribe({
         next: (response) => {
-          this.isLoading = false;
           this.welcomeName = response.fullName;
           this.submittedSuccessfully = true;
           // AuthService already persists the session; redirect after brief delay
           setTimeout(() => this.router.navigate(['/']), 1800);
         },
-        error: (err: Error) => {
-          this.isLoading = false;
-          this.serverError = err.message;
+        error: (error: unknown) => {
+          this.serverError = this.getErrorMessage(error);
         },
       });
+  }
+
+  private getErrorMessage(error: unknown): string {
+    if (error instanceof Error && error.message) {
+      return error.message;
+    }
+    if (typeof error === 'string' && error) {
+      return error;
+    }
+    if (typeof error === 'object' && error !== null) {
+      if ('error' in error && typeof error.error === 'string' && error.error) {
+        return error.error;
+      }
+      if ('error' in error && typeof error.error === 'object' && error.error !== null) {
+        if ('message' in error.error && typeof error.error.message === 'string') {
+          return error.error.message;
+        }
+        if ('detail' in error.error && typeof error.error.detail === 'string') {
+          return error.error.detail;
+        }
+      }
+      if ('message' in error && typeof error.message === 'string' && error.message) {
+        return error.message;
+      }
+      if ('detail' in error && typeof error.detail === 'string' && error.detail) {
+        return error.detail;
+      }
+    }
+    return 'An unexpected error occurred. Please try again.';
   }
 
   resetForm(): void {

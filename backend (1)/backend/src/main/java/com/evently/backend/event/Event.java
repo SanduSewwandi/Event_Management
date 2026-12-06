@@ -2,6 +2,7 @@ package com.evently.backend.event;
 
 import com.evently.backend.user.User;
 import jakarta.persistence.*;
+import java.math.BigDecimal;
 import java.time.LocalDateTime;
 
 @Entity
@@ -36,6 +37,9 @@ public class Event {
 
     @Column(name = "poster_url", length = 1000)
     private String posterUrl;
+
+    @Column(name = "ticket_price", precision = 10, scale = 2)
+    private BigDecimal ticketPrice;
 
     @Enumerated(EnumType.STRING)
     @Column(nullable = false)
@@ -90,6 +94,7 @@ public class Event {
     public EventType getEventType() { return eventType != null ? eventType : EventType.PHYSICAL; }
     public String getOnlineMeetingLink() { return onlineMeetingLink; }
     public String getPosterUrl() { return posterUrl; }
+    public BigDecimal getTicketPrice() { return ticketPrice; }
     public EventCategory getCategory() { return category; }
     public Integer getCapacity() { return capacity; }
     public EventStatus getStatus() { return status != null ? status : EventStatus.PUBLISHED; }
@@ -105,6 +110,7 @@ public class Event {
     public void setEventType(EventType eventType) { this.eventType = eventType; }
     public void setOnlineMeetingLink(String onlineMeetingLink) { this.onlineMeetingLink = onlineMeetingLink; }
     public void setPosterUrl(String posterUrl) { this.posterUrl = posterUrl; }
+    public void setTicketPrice(BigDecimal ticketPrice) { this.ticketPrice = ticketPrice; }
     public void setCategory(EventCategory category) { this.category = category; }
     public void setCapacity(Integer capacity) { this.capacity = capacity; }
     public void setStatus(EventStatus status) { this.status = status; }

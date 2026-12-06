@@ -5,6 +5,7 @@ import com.evently.backend.event.EventCategory;
 import com.evently.backend.event.EventStatus;
 import com.evently.backend.event.EventType;
 
+import java.math.BigDecimal;
 import java.time.LocalDateTime;
 
 public record EventResponse(
@@ -17,6 +18,7 @@ public record EventResponse(
         EventType eventType,
         String onlineMeetingLink,
         String posterUrl,
+        BigDecimal ticketPrice,
         EventCategory category,
         Integer capacity,
         EventStatus status,
@@ -42,6 +44,7 @@ public record EventResponse(
                 event.getEventType(),
                 event.getOnlineMeetingLink(),
                 event.getPosterUrl(),
+                event.getTicketPrice(),
                 event.getCategory(),
                 event.getCapacity(),
                 event.getStatus(),

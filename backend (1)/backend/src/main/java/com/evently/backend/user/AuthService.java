@@ -88,6 +88,12 @@ public class AuthService {
                     "Invalid email or password"
             );
         }
+        if (!user.isActive()) {
+            throw new ResponseStatusException(
+                    HttpStatus.FORBIDDEN,
+                    "This account is suspended. Please contact support."
+            );
+        }
 
         String sessionToken = UUID.randomUUID().toString();
         LocalDateTime expiresAt = LocalDateTime.now().plusHours(sessionTtlHours > 0 ? sessionTtlHours : 24);

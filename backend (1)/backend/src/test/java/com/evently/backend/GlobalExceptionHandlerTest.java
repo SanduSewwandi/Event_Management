@@ -355,7 +355,7 @@ class GlobalExceptionHandlerTest {
     }
 
     @Test
-    void ticketQuantityAboveFive_returns400() {
+    void ticketQuantityAboveConfiguredMaximum_returns400() {
         HttpHeaders headers = new HttpHeaders();
         headers.setContentType(MediaType.APPLICATION_JSON);
         HttpEntity<String> entity = new HttpEntity<>(
@@ -372,7 +372,7 @@ class GlobalExceptionHandlerTest {
         assertEquals(HttpStatus.BAD_REQUEST, response.getStatusCode());
         assertNotNull(response.getBody());
         assertEquals(400, response.getBody().get("status"));
-        assertTrue(((Map<?, ?>) response.getBody().get("errors")).containsKey("ticketCount"));
+        assertTrue(((String) response.getBody().get("message")).contains("Ticket count must be between 1 and"));
     }
 
     @Test

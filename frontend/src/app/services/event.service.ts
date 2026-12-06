@@ -1,6 +1,6 @@
 import { Injectable, inject } from '@angular/core';
 import { HttpClient, HttpParams } from '@angular/common/http';
-import { Observable, map, catchError, of, BehaviorSubject, tap, throwError } from 'rxjs';
+import { Observable, map, catchError, BehaviorSubject, tap, throwError } from 'rxjs';
 import {
   EventItem,
   CategoryItem,
@@ -22,6 +22,17 @@ const CATEGORY_LABEL: Record<string, EventItem['category']> = {
   ART_AND_CULTURE: 'Art & Culture',
   COMMUNITY: 'Community',
   OTHER: 'Other',
+};
+
+const API_CATEGORY: Record<string, string> = {
+  Technology: 'TECHNOLOGY',
+  Education: 'EDUCATION',
+  Business: 'BUSINESS',
+  Music: 'MUSIC',
+  Sports: 'SPORTS',
+  'Art & Culture': 'ART_AND_CULTURE',
+  Community: 'COMMUNITY',
+  Other: 'OTHER',
 };
 
 /** Per-category Unsplash images so cards always look great */
@@ -65,6 +76,15 @@ function formatTime(isoDateTime?: string): string {
   });
 }
 
+function formatPrice(ticketPrice?: number | null): string {
+  if (ticketPrice == null) return 'Price not set';
+  if (ticketPrice === 0) return 'Free';
+  return new Intl.NumberFormat('en-US', {
+    style: 'currency',
+    currency: 'USD',
+  }).format(ticketPrice);
+}
+
 /** Converts a backend ApiEvent to the frontend EventItem shape */
 export function mapApiEventToItem(api: ApiEvent): EventItem {
   const category = CATEGORY_LABEL[api.category] ?? 'Other';
@@ -84,9 +104,11 @@ export function mapApiEventToItem(api: ApiEvent): EventItem {
     endTime: formatTime(api.endDateTime),
     location: api.location,
     venueName: api.location,
-    price: 'Free',
+    price: formatPrice(api.ticketPrice),
+    ticketPrice: api.ticketPrice,
     imageUrl: displayImage,
     organizer: api.organizerName ?? 'Evently Organizer',
+    organizerId: api.organizerId,
     attendeesCount: api.registeredCount ?? 0,
     featured: false,
     capacity: api.capacity,
@@ -150,17 +172,43 @@ export class EventService {
       icon: 'trophy',
       description: 'Marathons, tournaments, fitness expos, and athletics',
     },
+    {
+      id: 'art-and-culture',
+      name: 'Art & Culture',
+      count: 0,
+      icon: 'sparkles',
+      description: 'Creative showcases, cultural gatherings, and exhibitions',
+    },
+    {
+      id: 'community',
+      name: 'Community',
+      count: 0,
+      icon: 'sparkles',
+      description: 'Local gatherings and community-led experiences',
+    },
+    {
+      id: 'other',
+      name: 'Other',
+      count: 0,
+      icon: 'sparkles',
+      description: 'Discover events across more interests and topics',
+    },
   ];
 
   // ── Public Event Discovery ────────────────────────────────────────────────
 
   /** Fetch all published events from the backend, cache them, return mapped EventItem[] */
-  fetchEvents(): Observable<EventItem[]> {
-    return this.http.get<ApiEvent[]>(`${API_BASE}/events`).pipe(
+  fetchEvents(category?: string): Observable<EventItem[]> {
+    const apiCategory = category && category !== 'All' ? API_CATEGORY[category] : undefined;
+    const options = apiCategory
+      ? { params: new HttpParams().set('category', apiCategory) }
+      : {};
+
+    return this.http.get<ApiEvent[]>(`${API_BASE}/events`, options).pipe(
       map((apiEvents) => apiEvents.map(mapApiEventToItem)),
       tap((items) => {
         this._events$.next(items);
-        this.updateCategoryCounts(items);
+        if (!apiCategory) this.updateCategoryCounts(items);
       }),
       catchError((err) => {
         console.error('[EventService] Failed to fetch events:', err);
@@ -170,13 +218,9 @@ export class EventService {
   }
 
   /** Fetch a single event by numeric ID from the backend */
-  fetchEventById(id: number): Observable<EventItem | undefined> {
+  fetchEventById(id: number): Observable<EventItem> {
     return this.http.get<ApiEvent>(`${API_BASE}/events/${id}`).pipe(
-      map((api) => mapApiEventToItem(api)),
-      catchError((err) => {
-        console.error(`[EventService] Failed to fetch event ${id}:`, err);
-        return of(undefined);
-      })
+      map((api) => mapApiEventToItem(api))
     );
   }
 
@@ -287,13 +331,8 @@ export class EventService {
   private updateCategoryCounts(items: EventItem[]): void {
     const totalAll = items.length;
     this.categories[0].count = totalAll;
-
-    ['Technology', 'Music', 'Business', 'Education', 'Sports'].forEach(
-      (name, i) => {
-        this.categories[i + 1].count = items.filter(
-          (e) => e.category === name
-        ).length;
-      }
-    );
+    this.categories.slice(1).forEach((category) => {
+      category.count = items.filter((event) => event.category === category.name).length;
+    });
   }
 }

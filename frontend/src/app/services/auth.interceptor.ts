@@ -2,9 +2,11 @@ import { HttpInterceptorFn, HttpErrorResponse } from '@angular/common/http';
 import { inject } from '@angular/core';
 import { Router } from '@angular/router';
 import { catchError, throwError } from 'rxjs';
+import { AuthService } from './auth.service';
 
 export const authInterceptor: HttpInterceptorFn = (req, next) => {
   const router = inject(Router);
+  const authService = inject(AuthService);
 
   try {
     const raw = sessionStorage.getItem('evently_session');
@@ -27,10 +29,11 @@ export const authInterceptor: HttpInterceptorFn = (req, next) => {
       // Do not intercept login or register endpoint 401s (which represent invalid credentials)
       const isAuthAction =
         req.url.includes('/api/auth/login') ||
-        req.url.includes('/api/auth/register');
+        req.url.includes('/api/auth/register') ||
+        req.url.includes('/api/auth/logout');
 
       if (error.status === 401 && !isAuthAction) {
-        sessionStorage.removeItem('evently_session');
+        authService.invalidateSession();
 
         const message =
           error.error?.message ||

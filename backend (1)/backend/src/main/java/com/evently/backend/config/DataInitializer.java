@@ -11,7 +11,6 @@ import com.evently.backend.user.UserRole;
 import org.springframework.boot.CommandLineRunner;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
-import org.springframework.security.crypto.password.PasswordEncoder;
 
 import java.time.LocalDateTime;
 
@@ -21,56 +20,14 @@ public class DataInitializer {
     @Bean
     public CommandLineRunner initData(
             UserRepository userRepository,
-            EventRepository eventRepository,
-            PasswordEncoder passwordEncoder
+            EventRepository eventRepository
     ) {
         return args -> {
-            // 1. Seed Regular Demo User
-            String demoEmail = "demo@evently.com";
-            User demoUser = userRepository.findByEmailIgnoreCase(demoEmail).orElse(null);
-            if (demoUser == null) {
-                demoUser = new User(
-                        "Alex Morgan",
-                        demoEmail,
-                        passwordEncoder.encode("Evently2026!"),
-                        UserRole.USER
-                );
-                demoUser = userRepository.save(demoUser);
-            }
+            User organizerUser = userRepository
+                    .findFirstByRoleIgnoreCaseOrderByIdAsc(UserRole.ORGANIZER)
+                    .orElse(null);
 
-            // 2. Seed Organizer User
-            String organizerEmail = "organizer@evently.com";
-            User organizerUser = userRepository.findByEmailIgnoreCase(organizerEmail).orElse(null);
-            if (organizerUser == null) {
-                organizerUser = new User(
-                        "Sarah Jenkins (Organizer)",
-                        organizerEmail,
-                        passwordEncoder.encode("Evently2026!"),
-                        UserRole.ORGANIZER
-                );
-                organizerUser = userRepository.save(organizerUser);
-            } else if (!UserRole.ORGANIZER.equals(organizerUser.getRole())) {
-                organizerUser.setRole(UserRole.ORGANIZER);
-                organizerUser = userRepository.save(organizerUser);
-            }
-
-            // 3. Seed Admin User
-            String adminEmail = "admin@evently.com";
-            User adminUser = userRepository.findByEmailIgnoreCase(adminEmail).orElse(null);
-            if (adminUser == null) {
-                adminUser = new User(
-                        "System Administrator",
-                        adminEmail,
-                        passwordEncoder.encode("Evently2026!"),
-                        UserRole.ADMIN
-                );
-                userRepository.save(adminUser);
-            } else if (!UserRole.ADMIN.equals(adminUser.getRole())) {
-                adminUser.setRole(UserRole.ADMIN);
-                userRepository.save(adminUser);
-            }
-
-            // 4. Update any existing events that lack an organizer or status
+            // Update events that lack an organizer or status without changing user accounts.
             for (Event event : eventRepository.findAll()) {
                 boolean changed = false;
                 if (event.getOrganizer() == null && organizerUser != null) {
@@ -90,7 +47,7 @@ public class DataInitializer {
                 }
             }
 
-            // 5. If no events exist yet, seed initial events
+            // Seed sample events only when an organizer account already exists.
             if (eventRepository.count() == 0 && organizerUser != null) {
                 LocalDateTime now = LocalDateTime.now();
 

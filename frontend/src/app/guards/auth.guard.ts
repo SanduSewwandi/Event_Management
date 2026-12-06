@@ -36,9 +36,13 @@ export const adminGuard: CanActivateFn = () => {
     return router.createUrlTree(['/login']);
   }
 
-  if (authService.isAdmin()) {
-    return true;
-  }
-
-  return router.createUrlTree(['/']);
+  return authService.refreshSession().then((refreshed) => {
+    if (!authService.isLoggedIn()) {
+      return router.createUrlTree(['/login']);
+    }
+    if (refreshed && authService.isAdmin()) {
+      return true;
+    }
+    return router.createUrlTree(['/']);
+  });
 };

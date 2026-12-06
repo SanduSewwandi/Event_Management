@@ -3,7 +3,9 @@ package com.evently.backend;
 import com.evently.backend.event.*;
 import com.evently.backend.event.dto.EventRequest;
 import com.evently.backend.event.dto.EventResponse;
+import com.evently.backend.registration.Registration;
 import com.evently.backend.registration.RegistrationRepository;
+import com.evently.backend.registration.RegistrationStatus;
 import com.evently.backend.registration.RegistrationService;
 import com.evently.backend.registration.dto.RegistrationRequest;
 import com.evently.backend.registration.dto.RegistrationResponse;
@@ -127,6 +129,7 @@ class RoleAndOrganizerTests {
                 EventType.PHYSICAL,
                 null,
                 null,
+                null,
                 EventCategory.TECHNOLOGY,
                 50,
                 EventStatus.DRAFT
@@ -152,6 +155,38 @@ class RoleAndOrganizerTests {
     }
 
     @Test
+    void testPublishedEventListingUsesGroupedConfirmedTicketTotals() {
+        Event first = createPublishedTechnologyEvent("Batched totals first");
+        Event second = createPublishedTechnologyEvent("Batched totals second");
+
+        registrationRepository.save(createRegistration(
+                first, "first-a-" + UUID.randomUUID() + "@evently.com", 2, RegistrationStatus.CONFIRMED
+        ));
+        registrationRepository.save(createRegistration(
+                first, "first-b-" + UUID.randomUUID() + "@evently.com", 3, RegistrationStatus.CONFIRMED
+        ));
+        registrationRepository.save(createRegistration(
+                first, "first-cancelled-" + UUID.randomUUID() + "@evently.com", 7, RegistrationStatus.CANCELLED
+        ));
+
+        List<EventResponse> publishedEvents = eventService.getAllPublished(EventCategory.TECHNOLOGY);
+
+        EventResponse firstResponse = publishedEvents.stream()
+                .filter(event -> event.id().equals(first.getId()))
+                .findFirst()
+                .orElseThrow();
+        EventResponse secondResponse = publishedEvents.stream()
+                .filter(event -> event.id().equals(second.getId()))
+                .findFirst()
+                .orElseThrow();
+
+        assertEquals(5, firstResponse.registeredCount());
+        assertEquals(45, firstResponse.availableSeats());
+        assertEquals(0, secondResponse.registeredCount());
+        assertEquals(50, secondResponse.availableSeats());
+    }
+
+    @Test
     void testOrganizerPublishUnpublishAndDeleteDraft() {
         LocalDateTime start = LocalDateTime.now().plusDays(10);
         LocalDateTime end = start.plusHours(4);
@@ -163,6 +198,7 @@ class RoleAndOrganizerTests {
                 end,
                 "Main Stage",
                 EventType.PHYSICAL,
+                null,
                 null,
                 null,
                 EventCategory.MUSIC,
@@ -197,5 +233,34 @@ class RoleAndOrganizerTests {
         assertThrows(ResponseStatusException.class, () ->
                 eventService.updateOrganizerEvent(anotherOrganizer, created.id(), request)
         );
+    }
+
+    private Event createPublishedTechnologyEvent(String title) {
+        Event event = new Event();
+        event.setTitle(title);
+        event.setDescription("Integration test event for grouped ticket totals");
+        event.setStartDateTime(LocalDateTime.now().plusDays(30));
+        event.setEndDateTime(LocalDateTime.now().plusDays(30).plusHours(2));
+        event.setLocation("Test venue");
+        event.setCategory(EventCategory.TECHNOLOGY);
+        event.setCapacity(50);
+        event.setStatus(EventStatus.PUBLISHED);
+        event.setOrganizer(organizerUser);
+        return eventRepository.save(event);
+    }
+
+    private Registration createRegistration(
+            Event event,
+            String attendeeEmail,
+            int ticketCount,
+            RegistrationStatus status
+    ) {
+        Registration registration = new Registration();
+        registration.setEvent(event);
+        registration.setAttendeeName("Integration attendee");
+        registration.setAttendeeEmail(attendeeEmail);
+        registration.setTicketCount(ticketCount);
+        registration.setStatus(status);
+        return registration;
     }
 }

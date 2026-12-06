@@ -58,6 +58,69 @@ export class RegistrationApiService {
       .pipe(catchError(this.handleError));
   }
 
+  /**
+   * POST /api/registrations/{id}/claim
+   * Requests an email verification token for an eligible guest registration.
+   */
+  requestGuestRegistrationClaim(id: number): Observable<void> {
+    return this.http
+      .post<void>(`${API_BASE}/registrations/${id}/claim`, {})
+      .pipe(catchError((error) => this.handleClaimRequestError(error)));
+  }
+
+  /**
+   * POST /api/registrations/claim/verify
+   * Verifies an email token and links the guest registration to the current account.
+   */
+  verifyGuestRegistrationClaim(token: string): Observable<ApiRegistrationResponse> {
+    return this.http
+      .post<ApiRegistrationResponse>(`${API_BASE}/registrations/claim/verify`, {
+        token,
+      })
+      .pipe(catchError((error) => this.handleClaimVerificationError(error)));
+  }
+
+  private handleClaimRequestError(error: HttpErrorResponse): Observable<never> {
+    if (error.status === 401) {
+      return throwError(
+        () => new Error('Your session expired. Please sign in again to request a claim.')
+      );
+    }
+    if (error.status === 403) {
+      return throwError(
+        () => new Error('Only USER accounts can claim guest registrations.')
+      );
+    }
+    if (error.status === 503) {
+      return throwError(
+        () => new Error('Email verification is unavailable. Please try again later.')
+      );
+    }
+    return this.handleError(error);
+  }
+
+  private handleClaimVerificationError(error: HttpErrorResponse): Observable<never> {
+    if (error.status === 400) {
+      return throwError(
+        () =>
+          new Error(
+            'This verification token is invalid, expired, or already used. Check the latest email and request a new token if it has expired.'
+          )
+      );
+    }
+    if (error.status === 401) {
+      return throwError(
+        () => new Error('Your session expired. Please sign in again to verify this claim.')
+      );
+    }
+    if (error.status === 403) {
+      return throwError(
+        () => new Error('Only USER accounts can verify guest registration claims.')
+      );
+    }
+    return this.handleError(error);
+  }
+
   private handleError(error: HttpErrorResponse): Observable<never> {
     let message = 'An unexpected error occurred.';
     if (typeof error.error === 'string') {

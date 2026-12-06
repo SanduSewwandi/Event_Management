@@ -23,6 +23,7 @@ public class AuthHelper {
         }
         return userSessionRepository.findByToken(token)
                 .filter(session -> !session.isExpired())
+                .filter(session -> session.getUser().isActive())
                 .map(UserSession::getUser);
     }
 
@@ -48,7 +49,14 @@ public class AuthHelper {
             );
         }
 
-        return session.getUser();
+        User user = session.getUser();
+        if (!user.isActive()) {
+            throw new ResponseStatusException(
+                    HttpStatus.FORBIDDEN,
+                    "This account is suspended. Please contact support."
+            );
+        }
+        return user;
     }
 
     public User requireOrganizerOrAdmin(HttpServletRequest request) {

@@ -1,6 +1,6 @@
 import { Injectable, inject, signal, computed } from '@angular/core';
 import { HttpClient, HttpErrorResponse } from '@angular/common/http';
-import { Observable, catchError, tap, throwError, of } from 'rxjs';
+import { Observable, catchError, firstValueFrom, tap, throwError, of } from 'rxjs';
 import { Router } from '@angular/router';
 import {
   AuthResponse,
@@ -25,6 +25,8 @@ export class AuthService {
 
   // Reactive session state — read the stored session on startup
   private readonly _session = signal<AuthResponse | null>(this.loadSession());
+  private readonly validatedRoleToken = signal<string | null>(null);
+  private sessionRefresh: { token: string; result: Promise<boolean> } | null = null;
 
   /** The currently signed-in user, or null if not authenticated. */
   readonly currentUser = this._session.asReadonly();
@@ -33,15 +35,19 @@ export class AuthService {
   readonly isLoggedIn = computed(() => this._session() !== null);
 
   /** User role ('USER' | 'ORGANIZER' | 'ADMIN' | null) */
-  readonly userRole = computed(() => this._session()?.role ?? null);
+  readonly userRole = computed(() => normalizeRole(this._session()?.role));
 
   /** True if user has ORGANIZER or ADMIN privileges */
   readonly isOrganizer = computed(
-    () => this.userRole() === 'ORGANIZER' || this.userRole() === 'ADMIN'
+    () => this.userRole() === 'ORGANIZER' || this.isAdmin()
   );
 
   /** True if user is ADMIN */
-  readonly isAdmin = computed(() => this.userRole() === 'ADMIN');
+  readonly isAdmin = computed(
+    () =>
+      this.validatedRoleToken() === this._session()?.token &&
+      this.userRole() === 'ADMIN'
+  );
 
   /** True if user is regular USER */
   readonly isRegularUser = computed(() => this.userRole() === 'USER');
@@ -55,7 +61,7 @@ export class AuthService {
     return this.http
       .post<AuthResponse>(`${API_AUTH}/login`, credentials)
       .pipe(
-        tap((response) => this.persistSession(response)),
+        tap((response) => this.persistSession(response, true)),
         catchError((err) => this.handleError(err))
       );
   }
@@ -67,7 +73,7 @@ export class AuthService {
     return this.http
       .post<AuthResponse>(`${API_AUTH}/register`, request)
       .pipe(
-        tap((response) => this.persistSession(response)),
+        tap((response) => this.persistSession(response, true)),
         catchError((err) => this.handleError(err))
       );
   }
@@ -84,12 +90,15 @@ export class AuthService {
 
     return this.http.get<AuthResponse>(`${API_AUTH}/me`).pipe(
       tap((updated) => {
+        if (this._session()?.token !== current.token) {
+          return;
+        }
         // Keep the existing token if the response message is generic
         const fullResponse: AuthResponse = {
           ...updated,
           token: current.token,
         };
-        this.persistSession(fullResponse);
+        this.persistSession(fullResponse, true);
       }),
       catchError((err) => {
         // If session is expired or invalid, log out
@@ -101,6 +110,27 @@ export class AuthService {
     );
   }
 
+  /**
+   * Refreshes the current session once per token and shares the result with
+   * application startup and route guards.
+   */
+  refreshSession(): Promise<boolean> {
+    const token = this._session()?.token;
+    if (!token) {
+      return Promise.resolve(false);
+    }
+
+    if (this.sessionRefresh?.token === token) {
+      return this.sessionRefresh.result;
+    }
+
+    const result = firstValueFrom(this.refreshCurrentUser()).then(
+      (updated) => updated !== null && this._session()?.token === token
+    );
+    this.sessionRefresh = { token, result };
+    return result;
+  }
+
   /** Clears the local session and notifies the backend. */
   logout(): void {
     const current = this._session();
@@ -110,9 +140,16 @@ export class AuthService {
         error: () => {},
       });
     }
-    this._session.set(null);
-    sessionStorage.removeItem(SESSION_KEY);
+    this.invalidateSession();
     this.router.navigate(['/login']);
+  }
+
+  /** Clears local authentication state without making another request. */
+  invalidateSession(): void {
+    this._session.set(null);
+    this.validatedRoleToken.set(null);
+    this.sessionRefresh = null;
+    sessionStorage.removeItem(SESSION_KEY);
   }
 
   // ── Organizer Access Requests ─────────────────────────────────────────────
@@ -183,9 +220,20 @@ export class AuthService {
 
   // ── Private helpers ───────────────────────────────────────────────────────
 
-  private persistSession(response: AuthResponse): void {
+  private persistSession(response: AuthResponse, roleIsCurrent = false): void {
+    if (this._session()?.token !== response.token) {
+      this.validatedRoleToken.set(null);
+      this.sessionRefresh = null;
+    }
     this._session.set(response);
     sessionStorage.setItem(SESSION_KEY, JSON.stringify(response));
+    if (roleIsCurrent) {
+      this.validatedRoleToken.set(response.token);
+      this.sessionRefresh = {
+        token: response.token,
+        result: Promise.resolve(true),
+      };
+    }
   }
 
   private loadSession(): AuthResponse | null {
@@ -223,4 +271,9 @@ export class AuthService {
 
     return throwError(() => new Error(message));
   }
+}
+
+function normalizeRole(role: string | null | undefined): string | null {
+  const normalized = role?.trim().toUpperCase();
+  return normalized || null;
 }

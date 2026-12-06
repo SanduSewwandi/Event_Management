@@ -2,6 +2,8 @@ package com.evently.backend.user;
 
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.stereotype.Repository;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.Pageable;
 
 import java.util.List;
 import java.util.Optional;
@@ -14,4 +16,10 @@ public interface OrganizerRequestRepository extends JpaRepository<OrganizerReque
     boolean existsByUserIdAndStatus(Long userId, OrganizerRequestStatus status);
     List<OrganizerRequest> findAllByOrderByRequestedAtDesc();
     List<OrganizerRequest> findByStatusOrderByRequestedAtDesc(OrganizerRequestStatus status);
+    Page<OrganizerRequest> findAllByOrderByRequestedAtDesc(Pageable pageable);
+    Page<OrganizerRequest> findByStatusOrderByRequestedAtDesc(
+            OrganizerRequestStatus status,
+            Pageable pageable
+    );
+    long countByStatus(OrganizerRequestStatus status);
 }

@@ -2,12 +2,16 @@
 package com.evently.backend.registration;
 
 import com.evently.backend.event.Event;
+import com.evently.backend.user.User;
 import jakarta.persistence.*;
 import java.time.LocalDateTime;
 
 @Entity
 @Table(
         name = "registrations",
+        indexes = {
+                @Index(name = "idx_registrations_attendee_user_id", columnList = "attendee_user_id")
+        },
         uniqueConstraints = {
                 @UniqueConstraint(
                         name = "uk_registration_event_email",
@@ -24,6 +28,10 @@ public class Registration {
     @ManyToOne(fetch = FetchType.LAZY, optional = false)
     @JoinColumn(name = "event_id", nullable = false)
     private Event event;
+
+    @ManyToOne(fetch = FetchType.LAZY)
+    @JoinColumn(name = "attendee_user_id")
+    private User attendeeUser;
 
     @Column(name = "attendee_name", nullable = false, length = 100)
     private String attendeeName;
@@ -64,6 +72,14 @@ public class Registration {
 
     public void setEvent(Event event) {
         this.event = event;
+    }
+
+    public User getAttendeeUser() {
+        return attendeeUser;
+    }
+
+    public void setAttendeeUser(User attendeeUser) {
+        this.attendeeUser = attendeeUser;
     }
 
     public String getAttendeeName() {

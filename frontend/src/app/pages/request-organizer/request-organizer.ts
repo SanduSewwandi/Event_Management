@@ -1,9 +1,10 @@
-import { Component, OnInit, inject } from '@angular/core';
+import { ChangeDetectorRef, Component, OnInit, inject } from '@angular/core';
 import { RouterLink, Router } from '@angular/router';
 import { FormsModule } from '@angular/forms';
 import { DatePipe } from '@angular/common';
 import { AuthService } from '../../services/auth.service';
 import { OrganizerRequestResponse } from '../../models/auth.model';
+import { defer, finalize } from 'rxjs';
 
 @Component({
   selector: 'app-request-organizer',
@@ -169,6 +170,7 @@ import { OrganizerRequestResponse } from '../../models/auth.model';
 export class RequestOrganizerComponent implements OnInit {
   readonly authService = inject(AuthService);
   private readonly router = inject(Router);
+  private readonly changeDetector = inject(ChangeDetectorRef);
 
   organizationName = '';
   reason = '';
@@ -207,26 +209,60 @@ export class RequestOrganizerComponent implements OnInit {
   }
 
   onSubmit(): void {
-    if (!this.reason.trim()) return;
+    if (this.isLoading || !this.reason.trim()) return;
 
     this.isLoading = true;
     this.serverError = '';
 
-    this.authService
-      .submitOrganizerRequest({
+    defer(() =>
+      this.authService.submitOrganizerRequest({
         organizationName: this.organizationName.trim(),
         reason: this.reason.trim(),
       })
+    )
+      .pipe(
+        finalize(() => {
+          this.isLoading = false;
+          this.changeDetector.markForCheck();
+        })
+      )
       .subscribe({
         next: (res) => {
-          this.isLoading = false;
           this.submittedSuccess = true;
           this.existingRequest = res;
         },
-        error: (err: Error) => {
-          this.isLoading = false;
-          this.serverError = err.message;
+        error: (error: unknown) => {
+          this.serverError = this.getErrorMessage(error);
         },
       });
+  }
+
+  private getErrorMessage(error: unknown): string {
+    if (error instanceof Error && error.message) {
+      return error.message;
+    }
+    if (typeof error === 'string' && error) {
+      return error;
+    }
+    if (typeof error === 'object' && error !== null) {
+      if ('error' in error && typeof error.error === 'string' && error.error) {
+        return error.error;
+      }
+      if ('error' in error && typeof error.error === 'object' && error.error !== null) {
+        if ('message' in error.error && typeof error.error.message === 'string') {
+          return error.error.message;
+        }
+        if ('detail' in error.error && typeof error.error.detail === 'string') {
+          return error.error.detail;
+        }
+      }
+      if ('message' in error && typeof error.message === 'string' && error.message) {
+        return error.message;
+      }
+      if ('detail' in error && typeof error.detail === 'string' && error.detail) {
+        return error.detail;
+      }
+    }
+    return 'An unexpected error occurred. Please try again.';
   }
 }

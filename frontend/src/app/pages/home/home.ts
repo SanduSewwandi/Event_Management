@@ -1,8 +1,12 @@
-import { Component, OnInit, inject, ChangeDetectorRef } from '@angular/core';
+import { Component, DestroyRef, OnInit, inject, ChangeDetectorRef } from '@angular/core';
+import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { FormsModule } from '@angular/forms';
 import { EventService } from '../../services/event.service';
 import { EventItem, CategoryItem } from '../../models/event.model';
 import { EventCardComponent } from '../../components/event-card/event-card';
+import { PlatformAnnouncement } from '../../models/admin.model';
+import { PlatformInfoService } from '../../services/platform-info.service';
+import { Subscription } from 'rxjs';
 
 @Component({
   selector: 'app-home',
@@ -10,6 +14,32 @@ import { EventCardComponent } from '../../components/event-card/event-card';
   imports: [FormsModule, EventCardComponent],
   template: `
     <div class="space-y-16 sm:space-y-24 pb-20">
+      @if (announcements.length) {
+        <section aria-label="Platform announcements" class="mx-auto max-w-7xl px-4 pt-5 sm:px-6 lg:px-8">
+          @for (announcement of announcements; track announcement.id) {
+            <div class="mb-2 rounded-xl border border-indigo-200 bg-indigo-50 px-4 py-3 text-sm text-indigo-900">
+              <span class="font-semibold">Evently announcement:</span> {{ announcement.message }}
+            </div>
+          }
+        </section>
+      }
+      @if (announcementLoading && !announcements.length) {
+        <p role="status" class="mx-auto max-w-7xl px-4 pt-3 text-xs text-slate-500 sm:px-6 lg:px-8">
+          Loading announcements...
+        </p>
+      }
+      @if (announcementError) {
+        <div class="mx-auto max-w-7xl px-4 pt-3 text-xs text-amber-800 sm:px-6 lg:px-8" role="status">
+          <span>{{ announcementError }}</span>
+          <button type="button" class="ml-2 font-semibold underline" (click)="loadAnnouncements()">Retry announcements</button>
+        </div>
+      }
+      @if (platformInfoError) {
+        <div class="mx-auto max-w-7xl px-4 pt-3 text-xs text-amber-800 sm:px-6 lg:px-8" role="status">
+          <span>{{ platformInfoError }}</span>
+          <button type="button" class="ml-2 font-semibold underline" (click)="loadPlatformInfo()">Retry categories</button>
+        </div>
+      }
       <!-- HERO SECTION -->
       <section class="relative pt-12 sm:pt-20 pb-14 sm:pb-24 overflow-hidden bg-gradient-to-b from-indigo-50/60 via-white to-white border-b border-slate-100">
         <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 text-center relative z-10">
@@ -77,7 +107,7 @@ import { EventCardComponent } from '../../components/event-card/event-card';
                 <select
                   name="selectedCategory"
                   [(ngModel)]="selectedCategory"
-                  (ngModelChange)="applyFilters()"
+                  (ngModelChange)="onCategorySelect($event)"
                   aria-label="Filter events by category"
                   class="w-full px-3.5 py-3 text-sm text-slate-800 bg-slate-50/70 hover:bg-slate-50 focus:bg-white rounded-xl border border-slate-200 focus:border-indigo-600 focus:ring-2 focus:ring-indigo-100 outline-none transition-all cursor-pointer">
                   @for (cat of categories; track cat.id) {
@@ -188,6 +218,10 @@ import { EventCardComponent } from '../../components/event-card/event-card';
                 } @else if (cat.name === 'Sports') {
                   <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
                     <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M13 10V3L4 14h7v7l9-11h-7z"></path>
+                  </svg>
+                } @else {
+                  <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
+                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 3l1.9 5.8L20 11l-6.1 2.2L12 19l-1.9-5.8L4 11l6.1-2.2L12 3z"></path>
                   </svg>
                 }
               </div>
@@ -302,7 +336,7 @@ import { EventCardComponent } from '../../components/event-card/event-card';
             </div>
             <h3 class="text-lg font-bold text-rose-900">Could not load events</h3>
             <p class="text-rose-700 text-sm mt-2 leading-relaxed">
-              Unable to connect to the backend. Please ensure the Spring Boot server is running on port 8084.
+              {{ eventErrorMessage }}
             </p>
             <button 
               type="button" 
@@ -347,42 +381,105 @@ import { EventCardComponent } from '../../components/event-card/event-card';
 export class HomeComponent implements OnInit {
   private readonly eventService = inject(EventService);
   private readonly cdr = inject(ChangeDetectorRef);
+  private readonly destroyRef = inject(DestroyRef);
+  private readonly platformInfo = inject(PlatformInfoService);
 
   searchTitle = '';
   searchLocation = '';
   selectedCategory = 'All';
 
   categories: CategoryItem[] = [];
+  announcements: PlatformAnnouncement[] = [];
+  announcementError = '';
+  announcementLoading = false;
+  platformInfoError = '';
+  platformInfoLoading = false;
+  private enabledCategoryNames: Set<string> | null = null;
   filteredEvents: EventItem[] = [];
   allEventsCount = 0;
+  eventErrorMessage = '';
 
   loading = false;
   error = false;
+  private eventLoadId = 0;
+  private eventRequest?: Subscription;
 
   ngOnInit(): void {
-    this.categories = this.eventService.getCategories();
-    this.loadEvents();
+    this.categories = this.filterCategories(this.eventService.getCategories());
+    this.loadPlatformInfo();
+    this.loadAnnouncements();
+    this.loadEvents('All');
   }
 
-  loadEvents(): void {
+  loadPlatformInfo(): void {
+    this.platformInfoLoading = true;
+    this.platformInfoError = '';
+    this.cdr.markForCheck();
+    this.platformInfo.getInfo().pipe(takeUntilDestroyed(this.destroyRef)).subscribe({
+      next: (info) => {
+        this.enabledCategoryNames = new Set(info.categories);
+        this.categories = this.filterCategories(this.eventService.getCategories());
+        if (!this.categories.some((category) => category.name === this.selectedCategory)) {
+          this.selectedCategory = 'All';
+          this.loadEvents('All');
+        }
+        this.platformInfoLoading = false;
+        this.cdr.markForCheck();
+      },
+      error: (error: Error) => {
+        this.platformInfoLoading = false;
+        this.platformInfoError = error.message || 'Unable to load event categories.';
+        this.cdr.markForCheck();
+      },
+    });
+  }
+
+  loadAnnouncements(): void {
+    this.announcementLoading = true;
+    this.announcementError = '';
+    this.cdr.markForCheck();
+    this.platformInfo.getAnnouncements().pipe(takeUntilDestroyed(this.destroyRef)).subscribe({
+      next: (announcements) => {
+        this.announcements = announcements;
+        this.announcementLoading = false;
+        this.cdr.markForCheck();
+      },
+      error: (error: Error) => {
+        this.announcementLoading = false;
+        this.announcementError = error.message || 'Unable to load announcements.';
+        this.cdr.markForCheck();
+      },
+    });
+  }
+
+  loadEvents(category = this.selectedCategory): void {
+    const requestId = ++this.eventLoadId;
     this.loading = true;
     this.error = false;
+    this.eventErrorMessage = '';
     this.cdr.markForCheck();
-    this.eventService.fetchEvents().subscribe({
+    this.eventRequest?.unsubscribe();
+    this.eventRequest = this.eventService
+      .fetchEvents(category)
+      .pipe(takeUntilDestroyed(this.destroyRef))
+      .subscribe({
       next: (events) => {
+        if (requestId !== this.eventLoadId) return;
         this.loading = false;
-        this.categories = this.eventService.getCategories();
-        this.allEventsCount = events.length;
+        this.categories = this.filterCategories(this.eventService.getCategories());
+        if (category === 'All') this.allEventsCount = events.length;
         this.applyFilters();
         this.cdr.markForCheck();
       },
       error: (err) => {
+        if (requestId !== this.eventLoadId) return;
         console.error('[HomeComponent] Failed to load events:', err);
         this.loading = false;
         this.error = true;
+        this.eventErrorMessage = this.getErrorMessage(err);
         this.cdr.markForCheck();
       },
-    });
+      });
   }
 
   applyFilters(): void {
@@ -403,13 +500,34 @@ export class HomeComponent implements OnInit {
 
   onCategorySelect(categoryName: string): void {
     this.selectedCategory = categoryName;
-    this.applyFilters();
+    this.loadEvents(categoryName);
   }
 
   resetFilters(): void {
     this.searchTitle = '';
     this.searchLocation = '';
     this.selectedCategory = 'All';
-    this.applyFilters();
+    this.loadEvents('All');
+  }
+
+  private getErrorMessage(error: unknown): string {
+    if (typeof error === 'object' && error !== null && 'error' in error) {
+      const body = error.error;
+      if (typeof body === 'object' && body !== null && 'message' in body && typeof body.message === 'string') {
+        return body.message;
+      }
+    }
+    if (typeof error === 'object' && error !== null && 'status' in error && error.status === 0) {
+      return 'Cannot connect to the backend. Please ensure the Spring Boot server is running on port 8084.';
+    }
+    return 'Unable to load events. Please try again.';
+  }
+
+  private filterCategories(categories: CategoryItem[]): CategoryItem[] {
+    if (!this.enabledCategoryNames) return categories;
+    return categories.filter((category) => category.name === 'All'
+      || this.enabledCategoryNames?.has(category.name === 'Art & Culture'
+        ? 'ART_AND_CULTURE'
+        : category.name.toUpperCase()));
   }
 }

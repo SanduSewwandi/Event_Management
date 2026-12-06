@@ -9,6 +9,16 @@ import { OrganizerDashboardComponent } from './pages/organizer/dashboard/dashboa
 import { ManageEventsComponent } from './pages/organizer/manage-events/manage-events';
 import { EventFormComponent } from './pages/organizer/event-form/event-form';
 import { AdminRequestsComponent } from './pages/admin/admin-requests/admin-requests';
+import { AdminLayoutComponent } from './pages/admin/admin-layout';
+import { AdminDashboardComponent } from './pages/admin/admin-dashboard';
+import { AdminUsersComponent } from './pages/admin/admin-users';
+import { AdminEventsComponent } from './pages/admin/admin-events';
+import { AdminRegistrationsComponent } from './pages/admin/admin-registrations';
+import { AdminReportsComponent } from './pages/admin/admin-reports';
+import { AdminAnalyticsComponent } from './pages/admin/admin-analytics';
+import { AdminSettingsComponent } from './pages/admin/admin-settings';
+import { AdminAuditLogsComponent } from './pages/admin/admin-audit-logs';
+import { AdminProfileComponent } from './pages/admin/admin-profile';
 import { RequestOrganizerComponent } from './pages/request-organizer/request-organizer';
 import { MyRegistrationsComponent } from './pages/my-registrations/my-registrations';
 import { authGuard, organizerGuard, adminGuard } from './guards/auth.guard';
@@ -96,10 +106,63 @@ export const routes: Routes = [
 
   // Administrator Features
   {
-    path: 'admin/requests',
-    component: AdminRequestsComponent,
+    path: 'admin',
+    component: AdminLayoutComponent,
     canActivate: [adminGuard],
-    title: 'Organizer Access Requests — Evently Admin',
+    canActivateChild: [adminGuard],
+    children: [
+      { path: '', pathMatch: 'full', redirectTo: 'dashboard' },
+      {
+        path: 'dashboard',
+        component: AdminDashboardComponent,
+        title: 'Admin Dashboard — Evently',
+      },
+      {
+        path: 'users',
+        component: AdminUsersComponent,
+        title: 'User Management — Evently Admin',
+      },
+      {
+        path: 'requests',
+        component: AdminRequestsComponent,
+        title: 'Organizer Requests — Evently Admin',
+      },
+      {
+        path: 'events',
+        component: AdminEventsComponent,
+        title: 'Event Management — Evently Admin',
+      },
+      {
+        path: 'registrations',
+        component: AdminRegistrationsComponent,
+        title: 'Registration Management — Evently Admin',
+      },
+      {
+        path: 'reports',
+        component: AdminReportsComponent,
+        title: 'Reports & Moderation — Evently Admin',
+      },
+      {
+        path: 'analytics',
+        component: AdminAnalyticsComponent,
+        title: 'Reports & Analytics — Evently Admin',
+      },
+      {
+        path: 'audit-logs',
+        component: AdminAuditLogsComponent,
+        title: 'Audit Logs — Evently Admin',
+      },
+      {
+        path: 'settings',
+        component: AdminSettingsComponent,
+        title: 'Platform Settings — Evently Admin',
+      },
+      {
+        path: 'profile',
+        component: AdminProfileComponent,
+        title: 'Admin Profile — Evently Admin',
+      },
+    ],
   },
 
   {

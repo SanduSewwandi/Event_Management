@@ -1,6 +1,7 @@
-import { Component, OnInit, inject } from '@angular/core';
+import { ChangeDetectorRef, Component, OnInit, inject } from '@angular/core';
 import { DatePipe } from '@angular/common';
-import { AuthService } from '../../../services/auth.service';
+import { AdminApiService } from '../../../services/admin-api.service';
+import { AdminPage } from '../../../models/admin.model';
 import { OrganizerRequestResponse } from '../../../models/auth.model';
 
 @Component({
@@ -30,14 +31,28 @@ import { OrganizerRequestResponse } from '../../../models/auth.model';
             <div class="flex items-center gap-2">
               <button
                 type="button"
-                (click)="filterStatus = 'PENDING'; loadRequests()"
+                (click)="setFilter('PENDING')"
                 [class]="filterStatus === 'PENDING' ? 'bg-purple-600 text-white' : 'bg-slate-100 text-slate-600 hover:bg-slate-200'"
                 class="px-4 py-2 rounded-xl text-xs font-bold transition-colors cursor-pointer">
                 Pending Requests
               </button>
               <button
                 type="button"
-                (click)="filterStatus = ''; loadRequests()"
+                (click)="setFilter('APPROVED')"
+                [class]="filterStatus === 'APPROVED' ? 'bg-purple-600 text-white' : 'bg-slate-100 text-slate-600 hover:bg-slate-200'"
+                class="px-4 py-2 rounded-xl text-xs font-bold transition-colors cursor-pointer">
+                Approved
+              </button>
+              <button
+                type="button"
+                (click)="setFilter('REJECTED')"
+                [class]="filterStatus === 'REJECTED' ? 'bg-purple-600 text-white' : 'bg-slate-100 text-slate-600 hover:bg-slate-200'"
+                class="px-4 py-2 rounded-xl text-xs font-bold transition-colors cursor-pointer">
+                Rejected
+              </button>
+              <button
+                type="button"
+                (click)="setFilter('')"
                 [class]="filterStatus === '' ? 'bg-purple-600 text-white' : 'bg-slate-100 text-slate-600 hover:bg-slate-200'"
                 class="px-4 py-2 rounded-xl text-xs font-bold transition-colors cursor-pointer">
                 All History
@@ -63,9 +78,9 @@ import { OrganizerRequestResponse } from '../../../models/auth.model';
         }
 
         @if (errorMessage) {
-          <div class="p-4 rounded-2xl bg-rose-50 border border-rose-200 text-xs text-rose-800 flex items-center justify-between">
+          <div role="alert" class="p-4 rounded-2xl bg-rose-50 border border-rose-200 text-xs text-rose-800 flex items-center justify-between">
             <span>{{ errorMessage }}</span>
-            <button (click)="errorMessage = ''">&times;</button>
+            <button type="button" (click)="loadRequests()" class="font-semibold underline">Retry</button>
           </div>
         }
 
@@ -77,6 +92,10 @@ import { OrganizerRequestResponse } from '../../../models/auth.model';
                 <div class="w-1/2 h-4 bg-slate-100 rounded"></div>
               </div>
             }
+          </div>
+        } @else if (loadError) {
+          <div class="bg-white rounded-3xl border border-slate-200/80 p-12 text-center text-sm text-slate-500">
+            Organizer requests could not be loaded.
           </div>
         } @else if (requests.length === 0) {
           <div class="bg-white rounded-3xl border border-slate-200/80 p-12 text-center space-y-3">
@@ -140,20 +159,33 @@ import { OrganizerRequestResponse } from '../../../models/auth.model';
                       <button
                         type="button"
                         (click)="rejectRequest(req.id)"
+                        [disabled]="savingRequestId === req.id"
                         class="px-4 py-2 rounded-xl border border-slate-200 text-xs font-semibold text-slate-700 hover:bg-rose-50 hover:text-rose-700 hover:border-rose-200 transition-colors cursor-pointer">
-                        Reject
+                        {{ savingRequestId === req.id ? 'Saving…' : 'Reject' }}
                       </button>
                       <button
                         type="button"
                         (click)="approveRequest(req.id)"
+                        [disabled]="savingRequestId === req.id"
                         class="px-5 py-2 rounded-xl bg-purple-600 hover:bg-purple-700 text-white text-xs font-bold shadow-xs transition-colors cursor-pointer">
-                        Approve & Promote
+                        {{ savingRequestId === req.id ? 'Saving…' : 'Approve & Promote' }}
                       </button>
                     </div>
                   }
                 </div>
               </div>
             }
+            <div class="flex items-center justify-between rounded-xl border border-slate-200 bg-white px-5 py-3">
+              <p class="text-xs text-slate-500">
+                {{ pageData?.totalElements ?? 0 }} requests · Page {{ pageData ? pageData.number + 1 : 1 }} of {{ pageData?.totalPages || 1 }}
+              </p>
+              <div class="flex gap-2">
+                <button type="button" (click)="goToPage(page - 1)" [disabled]="page === 0"
+                  class="rounded-lg border border-slate-300 px-3 py-2 text-xs font-semibold disabled:opacity-40">Previous</button>
+                <button type="button" (click)="goToPage(page + 1)" [disabled]="pageData?.last"
+                  class="rounded-lg border border-slate-300 px-3 py-2 text-xs font-semibold disabled:opacity-40">Next</button>
+              </div>
+            </div>
           </div>
         }
 
@@ -162,13 +194,19 @@ import { OrganizerRequestResponse } from '../../../models/auth.model';
   `,
 })
 export class AdminRequestsComponent implements OnInit {
-  private readonly authService = inject(AuthService);
+  private readonly adminApi = inject(AdminApiService);
+  private readonly changeDetector = inject(ChangeDetectorRef);
 
   requests: OrganizerRequestResponse[] = [];
+  pageData: AdminPage<OrganizerRequestResponse> | null = null;
+  page = 0;
+  readonly pageSize = 20;
   filterStatus = 'PENDING';
   isLoading = true;
   successMessage = '';
   errorMessage = '';
+  loadError = false;
+  savingRequestId: number | null = null;
 
   ngOnInit(): void {
     this.loadRequests();
@@ -176,40 +214,79 @@ export class AdminRequestsComponent implements OnInit {
 
   loadRequests(): void {
     this.isLoading = true;
-    this.authService.getAdminOrganizerRequests(this.filterStatus || undefined).subscribe({
+    this.errorMessage = '';
+    this.loadError = false;
+    this.requests = [];
+    this.pageData = null;
+    this.changeDetector.markForCheck();
+    this.adminApi.getOrganizerRequests({
+      status: this.filterStatus || undefined,
+      page: this.page,
+      size: this.pageSize,
+    }).subscribe({
       next: (data) => {
-        this.requests = data;
+        this.pageData = data;
+        this.requests = data.content;
         this.isLoading = false;
+        this.loadError = false;
+        this.changeDetector.markForCheck();
       },
       error: (err) => {
         this.errorMessage = err.message ?? 'Failed to load requests.';
         this.isLoading = false;
+        this.loadError = true;
+        this.changeDetector.markForCheck();
       },
     });
   }
 
+  goToPage(page: number): void {
+    this.page = page;
+    this.loadRequests();
+  }
+
+  setFilter(status: string): void {
+    this.filterStatus = status;
+    this.page = 0;
+    this.loadRequests();
+  }
+
   approveRequest(id: number): void {
+    if (this.savingRequestId !== null
+      || !window.confirm('Approve this organizer request and grant ORGANIZER access?')) return;
     const notes = prompt('Optional approval notes:') ?? undefined;
-    this.authService.approveOrganizerRequest(id, notes).subscribe({
+    this.savingRequestId = id;
+    this.adminApi.approveOrganizerRequest(id, notes).subscribe({
       next: () => {
+        this.savingRequestId = null;
         this.successMessage = 'User application approved! Role updated to ORGANIZER.';
+        this.changeDetector.markForCheck();
         this.loadRequests();
       },
       error: (err) => {
+        this.savingRequestId = null;
         this.errorMessage = err.message ?? 'Failed to approve application.';
+        this.changeDetector.markForCheck();
       },
     });
   }
 
   rejectRequest(id: number): void {
+    if (this.savingRequestId !== null) return;
     const notes = prompt('Reason for rejection:') ?? undefined;
-    this.authService.rejectOrganizerRequest(id, notes).subscribe({
+    if (!notes?.trim()) return;
+    this.savingRequestId = id;
+    this.adminApi.rejectOrganizerRequest(id, notes.trim()).subscribe({
       next: () => {
+        this.savingRequestId = null;
         this.successMessage = 'Application rejected.';
+        this.changeDetector.markForCheck();
         this.loadRequests();
       },
       error: (err) => {
+        this.savingRequestId = null;
         this.errorMessage = err.message ?? 'Failed to reject application.';
+        this.changeDetector.markForCheck();
       },
     });
   }

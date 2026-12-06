@@ -12,10 +12,12 @@ export interface EventItem {
   price: string;
   imageUrl: string;
   organizer: string;
+  organizerId?: number;
   attendeesCount: number;
   featured: boolean;
   capacity?: number;
   availableSeats?: number;
+  ticketPrice?: number | null;
   status?: 'DRAFT' | 'PUBLISHED' | 'UNPUBLISHED' | 'COMPLETED';
   eventType?: 'PHYSICAL' | 'ONLINE' | 'HYBRID';
   onlineMeetingLink?: string;
@@ -40,6 +42,7 @@ export interface ApiEvent {
   eventType?: 'PHYSICAL' | 'ONLINE' | 'HYBRID';
   onlineMeetingLink?: string;
   posterUrl?: string;
+  ticketPrice?: number | null;
   category: 'TECHNOLOGY' | 'EDUCATION' | 'BUSINESS' | 'MUSIC' | 'SPORTS' | 'ART_AND_CULTURE' | 'COMMUNITY' | 'OTHER';
   capacity: number;
   status?: 'DRAFT' | 'PUBLISHED' | 'UNPUBLISHED' | 'COMPLETED';
@@ -61,6 +64,7 @@ export interface EventCreateUpdateDto {
   eventType: 'PHYSICAL' | 'ONLINE' | 'HYBRID';
   onlineMeetingLink?: string;
   posterUrl?: string;
+  ticketPrice: number | null;
   category: 'TECHNOLOGY' | 'EDUCATION' | 'BUSINESS' | 'MUSIC' | 'SPORTS' | 'ART_AND_CULTURE' | 'COMMUNITY' | 'OTHER';
   capacity: number;
   status?: 'DRAFT' | 'PUBLISHED' | 'UNPUBLISHED' | 'COMPLETED';
