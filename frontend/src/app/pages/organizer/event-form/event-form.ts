@@ -53,8 +53,27 @@ import { PlatformInfoService } from '../../../services/platform-info.service';
               <div>
                 <p class="font-bold">Please check the form:</p>
                 <p>{{ errorMessage }}</p>
+                @if (platformInfoError || eventLoadError) {
+                  <button
+                    type="button"
+                    (click)="platformInfoError ? loadPlatformInfo() : retryLoadEvent()"
+                    class="mt-3 rounded-lg bg-rose-100 px-3 py-2 font-bold text-rose-800 hover:bg-rose-200">
+                    Retry loading event data
+                  </button>
+                }
               </div>
             </div>
+          }
+
+          @if (isLoadingPlatformInfo) {
+            <p role="status" aria-live="polite" class="mb-6 text-sm text-slate-500">
+              Loading event configuration...
+            </p>
+          }
+          @if (isLoadingEvent) {
+            <p role="status" aria-live="polite" class="mb-6 text-sm text-slate-500">
+              Loading event details...
+            </p>
           }
 
           <form (ngSubmit)="submitForm('PUBLISHED')" novalidate class="space-y-8">
@@ -95,6 +114,9 @@ import { PlatformInfoService } from '../../../services/platform-info.service';
                     <option [value]="availableCategory">{{ formatCategory(availableCategory) }}</option>
                   }
                 </select>
+                @if (!isLoadingPlatformInfo && !platformInfoError && availableCategories.length === 0) {
+                  <p role="alert" class="mt-1 text-xs text-rose-700">No event categories are currently available.</p>
+                }
               </div>
 
               <!-- Description -->
@@ -296,14 +318,14 @@ import { PlatformInfoService } from '../../../services/platform-info.service';
               <button
                 type="button"
                 (click)="submitForm('DRAFT')"
-                [disabled]="isSubmitting"
+                [disabled]="!canSubmit"
                 class="w-full sm:w-auto px-6 py-3 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-800 text-sm font-semibold transition-all disabled:opacity-50">
                 Save as Draft
               </button>
 
               <button
                 type="submit"
-                [disabled]="isSubmitting"
+                [disabled]="!canSubmit"
                 class="w-full sm:w-auto px-7 py-3 rounded-xl bg-indigo-600 hover:bg-indigo-700 active:bg-indigo-800 text-white text-sm font-semibold shadow-sm hover:shadow transition-all disabled:opacity-50 flex items-center justify-center gap-2">
                 @if (isSubmitting) {
                   <svg class="animate-spin w-4 h-4 text-white" fill="none" viewBox="0 0 24 24">
@@ -334,14 +356,15 @@ export class EventFormComponent implements OnInit {
   eventId: number | null = null;
   isSubmitting = false;
   errorMessage = '';
+  platformInfoError = false;
+  eventLoadError = false;
+  isLoadingPlatformInfo = false;
+  isLoadingEvent = false;
 
   // Form Fields
   title = '';
   category: EventCreateUpdateDto['category'] = 'TECHNOLOGY';
-  availableCategories = [
-    'TECHNOLOGY', 'EDUCATION', 'BUSINESS', 'MUSIC',
-    'SPORTS', 'ART_AND_CULTURE', 'COMMUNITY', 'OTHER',
-  ];
+  availableCategories: string[] = [];
   description = '';
   startDate = '';
   startTime = '09:00';
@@ -354,7 +377,38 @@ export class EventFormComponent implements OnInit {
   ticketPrice: number | null = 0;
   posterUrl = '';
 
+  get canSubmit(): boolean {
+    return !this.isSubmitting
+      && !this.isLoadingPlatformInfo
+      && !this.isLoadingEvent
+      && !this.platformInfoError
+      && !this.eventLoadError
+      && this.availableCategories.length > 0;
+  }
+
   ngOnInit(): void {
+    const idParam = this.route.snapshot.paramMap.get('id');
+    if (idParam) {
+      this.isEditMode = true;
+      this.eventId = Number(idParam);
+    } else {
+      // Set default start date to next week
+      const nextWeek = new Date();
+      nextWeek.setDate(nextWeek.getDate() + 7);
+      this.startDate = nextWeek.toISOString().slice(0, 10);
+    }
+
+    this.loadPlatformInfo();
+    if (this.eventId !== null) {
+      this.loadExistingEvent(this.eventId);
+    }
+  }
+
+  loadPlatformInfo(): void {
+    if (this.isLoadingPlatformInfo) return;
+    this.isLoadingPlatformInfo = true;
+    this.platformInfoError = false;
+    this.errorMessage = '';
     this.platformInfo.getInfo().subscribe({
       next: (info) => {
         this.availableCategories = info.categories;
@@ -364,27 +418,23 @@ export class EventFormComponent implements OnInit {
         if (!this.isEditMode && !this.availableCategories.includes(this.category) && this.availableCategories.length) {
           this.category = this.availableCategories[0] as EventCreateUpdateDto['category'];
         }
+        this.isLoadingPlatformInfo = false;
         this.changeDetector.markForCheck();
       },
       error: (error: Error) => {
         this.errorMessage = error.message;
+        this.platformInfoError = true;
+        this.isLoadingPlatformInfo = false;
         this.changeDetector.markForCheck();
       },
     });
-    const idParam = this.route.snapshot.paramMap.get('id');
-    if (idParam) {
-      this.isEditMode = true;
-      this.eventId = Number(idParam);
-      this.loadExistingEvent(this.eventId);
-    } else {
-      // Set default start date to next week
-      const nextWeek = new Date();
-      nextWeek.setDate(nextWeek.getDate() + 7);
-      this.startDate = nextWeek.toISOString().slice(0, 10);
-    }
   }
 
   loadExistingEvent(id: number): void {
+    if (this.isLoadingEvent) return;
+    this.isLoadingEvent = true;
+    this.eventLoadError = false;
+    this.errorMessage = '';
     this.eventService.getOrganizerEventById(id).subscribe({
       next: (event: ApiEvent) => {
         this.title = event.title;
@@ -401,23 +451,30 @@ export class EventFormComponent implements OnInit {
         this.posterUrl = event.posterUrl ?? '';
 
         if (event.startDateTime) {
-          const start = new Date(event.startDateTime);
-          this.startDate = start.toISOString().slice(0, 10);
-          this.startTime = start.toTimeString().slice(0, 5);
+          this.startDate = event.startDateTime.slice(0, 10);
+          this.startTime = event.startDateTime.slice(11, 16);
         }
 
         if (event.endDateTime) {
-          const end = new Date(event.endDateTime);
-          this.endDate = end.toISOString().slice(0, 10);
-          this.endTime = end.toTimeString().slice(0, 5);
+          this.endDate = event.endDateTime.slice(0, 10);
+          this.endTime = event.endDateTime.slice(11, 16);
         }
+        this.isLoadingEvent = false;
         this.changeDetector.markForCheck();
       },
       error: (err) => {
         this.errorMessage = 'Failed to load event details.';
+        this.eventLoadError = true;
+        this.isLoadingEvent = false;
         this.changeDetector.markForCheck();
       },
     });
+  }
+
+  retryLoadEvent(): void {
+    if (this.eventId !== null) {
+      this.loadExistingEvent(this.eventId);
+    }
   }
 
   formatCategory(category: string): string {
@@ -426,6 +483,7 @@ export class EventFormComponent implements OnInit {
   }
 
   submitForm(targetStatus: 'DRAFT' | 'PUBLISHED'): void {
+    if (!this.canSubmit) return;
     this.errorMessage = '';
 
     // Validation

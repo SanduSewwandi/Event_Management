@@ -1,4 +1,4 @@
-import { Component, OnInit, inject } from '@angular/core';
+import { ChangeDetectorRef, Component, OnInit, inject } from '@angular/core';
 import { RouterLink } from '@angular/router';
 import { DatePipe } from '@angular/common';
 import { EventService } from '../../../services/event.service';
@@ -61,6 +61,16 @@ import { OrganizerDashboardStats, ApiEvent } from '../../../models/event.model';
                 <div class="w-16 h-8 bg-slate-100 rounded"></div>
               </div>
             }
+          </div>
+        } @else if (errorMessage) {
+          <div role="alert" class="rounded-2xl border border-rose-200 bg-rose-50 p-5 text-sm text-rose-800">
+            <p class="font-semibold">{{ errorMessage }}</p>
+            <button
+              type="button"
+              (click)="loadStats()"
+              class="mt-3 rounded-lg bg-rose-100 px-4 py-2 text-xs font-bold text-rose-800 hover:bg-rose-200">
+              Retry
+            </button>
           </div>
         } @else if (stats) {
           <!-- Summary Cards -->
@@ -226,24 +236,33 @@ import { OrganizerDashboardStats, ApiEvent } from '../../../models/event.model';
 export class OrganizerDashboardComponent implements OnInit {
   readonly authService = inject(AuthService);
   private readonly eventService = inject(EventService);
+  private readonly changeDetector = inject(ChangeDetectorRef);
 
-  isLoading = true;
+  isLoading = false;
   stats: OrganizerDashboardStats | null = null;
+  errorMessage = '';
 
   ngOnInit(): void {
     this.loadStats();
   }
 
   loadStats(): void {
+    if (this.isLoading) return;
     this.isLoading = true;
+    this.errorMessage = '';
+    this.stats = null;
     this.eventService.getOrganizerStats().subscribe({
       next: (data) => {
         this.stats = data;
         this.isLoading = false;
+        this.changeDetector.markForCheck();
       },
       error: (err) => {
         console.error('Failed to load organizer stats:', err);
+        this.errorMessage =
+          err.error?.message ?? 'Failed to load organizer statistics. Please try again.';
         this.isLoading = false;
+        this.changeDetector.markForCheck();
       },
     });
   }

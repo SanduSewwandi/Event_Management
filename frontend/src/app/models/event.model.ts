@@ -48,7 +48,6 @@ export interface ApiEvent {
   status?: 'DRAFT' | 'PUBLISHED' | 'UNPUBLISHED' | 'COMPLETED';
   organizerId?: number;
   organizerName?: string;
-  organizerEmail?: string;
   registeredCount?: number;
   availableSeats?: number;
   createdAt?: string;

@@ -76,4 +76,18 @@ describe('Organizer EventForm pricing', () => {
     expect(component.errorMessage).toContain('Ticket price must be zero or a positive amount');
     http.expectNone(`${API}/organizer/events`);
   });
+
+  it('prevents duplicate submissions and does not send an owner ID', () => {
+    const component = makeFixture();
+    vi.spyOn(TestBed.inject(Router), 'navigate').mockResolvedValue(true);
+
+    component.submitForm('DRAFT');
+    component.submitForm('DRAFT');
+
+    const request = http.expectOne(`${API}/organizer/events`);
+    expect(request.request.method).toBe('POST');
+    expect(request.request.body).not.toHaveProperty('organizerId');
+    http.expectNone(`${API}/organizer/events`);
+    request.flush({ id: 6 });
+  });
 });

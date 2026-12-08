@@ -7,10 +7,12 @@ import com.evently.backend.registration.RegistrationStatus;
 import org.junit.jupiter.api.Test;
 
 import java.math.BigDecimal;
+import java.util.Arrays;
 import java.util.List;
 import java.util.Set;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.mockito.Mockito.*;
 
 class EventServiceTest {
@@ -98,6 +100,12 @@ class EventServiceTest {
         EventResponse response = eventService.toResponse(event);
 
         assertEquals(new BigDecimal("19.95"), response.ticketPrice());
+    }
+
+    @Test
+    void eventResponseDoesNotExposeOrganizerEmail() {
+        assertFalse(Arrays.stream(EventResponse.class.getRecordComponents())
+                .anyMatch(component -> component.getName().equals("organizerEmail")));
     }
 
     private Event event(Long id) {

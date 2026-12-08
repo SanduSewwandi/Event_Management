@@ -1,6 +1,7 @@
-import { Component, OnInit, inject } from '@angular/core';
+import { ChangeDetectorRef, Component, OnInit, inject } from '@angular/core';
 import { RouterLink } from '@angular/router';
 import { DatePipe } from '@angular/common';
+import { Observable } from 'rxjs';
 import { EventService } from '../../../services/event.service';
 import { ApiEvent, ApiRegistrationResponse } from '../../../models/event.model';
 
@@ -68,15 +69,32 @@ import { ApiEvent, ApiRegistrationResponse } from '../../../models/event.model';
           </div>
         }
 
+        @if (actionErrorMessage) {
+          <div role="alert" class="mb-6 p-4 rounded-2xl bg-rose-50 border border-rose-200 text-xs text-rose-800 flex items-center justify-between gap-4">
+            <span>{{ actionErrorMessage }}</span>
+            <button
+              type="button"
+              (click)="actionErrorMessage = ''"
+              class="shrink-0 rounded-lg bg-rose-100 px-3 py-2 font-bold text-rose-800 hover:bg-rose-200">
+              Dismiss
+            </button>
+          </div>
+        }
+
         @if (errorMessage) {
-          <div class="mb-6 p-4 rounded-2xl bg-rose-50 border border-rose-200 text-xs text-rose-800 flex items-center justify-between">
+          <div role="alert" class="mb-6 p-4 rounded-2xl bg-rose-50 border border-rose-200 text-xs text-rose-800 flex items-center justify-between gap-4">
             <div class="flex items-center gap-2">
               <svg class="w-4 h-4 text-rose-600 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                 <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 8v4m0 4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z"></path>
               </svg>
               <span>{{ errorMessage }}</span>
             </div>
-            <button (click)="errorMessage = ''" class="text-rose-600 hover:text-rose-800">&times;</button>
+            <button
+              type="button"
+              (click)="loadEvents()"
+              class="shrink-0 rounded-lg bg-rose-100 px-3 py-2 font-bold text-rose-800 hover:bg-rose-200">
+              Retry
+            </button>
           </div>
         }
 
@@ -89,6 +107,10 @@ import { ApiEvent, ApiRegistrationResponse } from '../../../models/event.model';
                 <div class="w-1/2 h-4 bg-slate-100 rounded"></div>
               </div>
             }
+          </div>
+        } @else if (errorMessage) {
+          <div class="bg-white rounded-3xl border border-slate-200/80 p-8 text-center text-sm text-slate-500 shadow-xs">
+            Your events could not be loaded.
           </div>
         } @else if (filteredEvents.length === 0) {
           <div class="bg-white rounded-3xl border border-slate-200/80 p-12 text-center space-y-4 shadow-xs">
@@ -154,6 +176,9 @@ import { ApiEvent, ApiRegistrationResponse } from '../../../models/event.model';
                         </svg>
                         <span>{{ event.registeredCount ?? 0 }} / {{ event.capacity }} registered</span>
                       </div>
+                      <div class="text-xs text-slate-500">
+                        {{ event.availableSeats ?? event.capacity }} seats available
+                      </div>
                     </div>
                   </div>
 
@@ -170,6 +195,7 @@ import { ApiEvent, ApiRegistrationResponse } from '../../../models/event.model';
                     <button
                       type="button"
                       (click)="viewRegistrations(event)"
+                      [disabled]="isLoadingRegistrations"
                       class="px-3.5 py-2 rounded-xl bg-indigo-50 text-indigo-700 hover:bg-indigo-100 text-xs font-semibold transition-colors cursor-pointer">
                       Registrations ({{ event.registeredCount ?? 0 }})
                     </button>
@@ -186,15 +212,17 @@ import { ApiEvent, ApiRegistrationResponse } from '../../../models/event.model';
                       <button
                         type="button"
                         (click)="publishEvent(event.id)"
+                        [disabled]="isEventActionPending(event.id)"
                         class="px-3.5 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold shadow-2xs transition-colors cursor-pointer">
-                        Publish
+                          {{ isEventActionPending(event.id) ? 'Saving...' : 'Publish' }}
                       </button>
                     } @else if (event.status === 'PUBLISHED') {
                       <button
                         type="button"
                         (click)="unpublishEvent(event.id)"
+                        [disabled]="isEventActionPending(event.id)"
                         class="px-3.5 py-2 rounded-xl bg-amber-50 hover:bg-amber-100 text-amber-800 text-xs font-semibold transition-colors cursor-pointer">
-                        Unpublish
+                          {{ isEventActionPending(event.id) ? 'Saving...' : 'Unpublish' }}
                       </button>
                     }
 
@@ -203,6 +231,7 @@ import { ApiEvent, ApiRegistrationResponse } from '../../../models/event.model';
                       <button
                         type="button"
                         (click)="deleteDraft(event.id, event.title)"
+                        [disabled]="isEventActionPending(event.id)"
                         class="p-2 text-rose-500 hover:text-rose-700 hover:bg-rose-50 rounded-xl transition-colors cursor-pointer"
                         title="Delete draft event">
                         <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
@@ -229,7 +258,7 @@ import { ApiEvent, ApiRegistrationResponse } from '../../../models/event.model';
                   Registrations for {{ selectedEventForRegistrations.title }}
                 </h3>
                 <p class="text-xs text-slate-500">
-                  Total Attendees: {{ eventRegistrations.length }} &bull; Reserved Seats: {{ getReservedSeats() }} / {{ selectedEventForRegistrations.capacity }}
+                  Total Registrations: {{ eventRegistrations.length }} &bull; Confirmed Tickets: {{ getReservedSeats() }} &bull; Seats Available: {{ selectedEventForRegistrations.availableSeats ?? (selectedEventForRegistrations.capacity - getReservedSeats()) }}
                 </p>
               </div>
               <button
@@ -242,6 +271,16 @@ import { ApiEvent, ApiRegistrationResponse } from '../../../models/event.model';
 
             @if (isLoadingRegistrations) {
               <div class="py-12 text-center text-xs text-slate-500">Loading attendee list...</div>
+            } @else if (registrationErrorMessage) {
+              <div role="alert" class="rounded-2xl border border-rose-200 bg-rose-50 p-5 text-center text-xs text-rose-800">
+                <p>{{ registrationErrorMessage }}</p>
+                <button
+                  type="button"
+                  (click)="retryRegistrations()"
+                  class="mt-3 rounded-lg bg-rose-100 px-4 py-2 font-bold hover:bg-rose-200">
+                  Retry
+                </button>
+              </div>
             } @else if (eventRegistrations.length === 0) {
               <div class="py-12 text-center text-xs text-slate-500">
                 No attendees have registered for this event yet.
@@ -296,12 +335,17 @@ import { ApiEvent, ApiRegistrationResponse } from '../../../models/event.model';
 })
 export class ManageEventsComponent implements OnInit {
   private readonly eventService = inject(EventService);
+  private readonly changeDetector = inject(ChangeDetectorRef);
 
   allEvents: ApiEvent[] = [];
   filteredEvents: ApiEvent[] = [];
-  isLoading = true;
+  isLoading = false;
   actionMessage = '';
   errorMessage = '';
+  actionErrorMessage = '';
+  registrationErrorMessage = '';
+  private readonly pendingEventIds = new Set<number>();
+  private registrationRequestInFlight = false;
 
   activeTab: 'ALL' | 'PUBLISHED' | 'DRAFT' | 'COMPLETED' = 'ALL';
 
@@ -322,16 +366,20 @@ export class ManageEventsComponent implements OnInit {
   }
 
   loadEvents(): void {
+    if (this.isLoading) return;
     this.isLoading = true;
+    this.errorMessage = '';
     this.eventService.getOrganizerEvents().subscribe({
       next: (events) => {
         this.allEvents = events;
         this.applyFilter();
         this.isLoading = false;
+        this.changeDetector.markForCheck();
       },
       error: (err) => {
-        this.errorMessage = err.message ?? 'Failed to load events';
+        this.errorMessage = err.error?.message ?? err.message ?? 'Failed to load events';
         this.isLoading = false;
+        this.changeDetector.markForCheck();
       },
     });
   }
@@ -352,69 +400,117 @@ export class ManageEventsComponent implements OnInit {
   }
 
   publishEvent(id: number): void {
-    this.eventService.publishOrganizerEvent(id).subscribe({
-      next: () => {
-        this.actionMessage = 'Event has been published successfully!';
-        this.loadEvents();
-      },
-      error: (err) => {
-        this.errorMessage = err.message ?? 'Failed to publish event.';
-      },
-    });
+    this.runEventAction(
+      id,
+      this.eventService.publishOrganizerEvent(id),
+      'Event has been published successfully!',
+      'Failed to publish event.',
+    );
   }
 
   unpublishEvent(id: number): void {
-    this.eventService.unpublishOrganizerEvent(id).subscribe({
-      next: () => {
-        this.actionMessage = 'Event unpublished. It is no longer visible to the public.';
-        this.loadEvents();
-      },
-      error: (err) => {
-        this.errorMessage = err.message ?? 'Failed to unpublish event.';
-      },
-    });
+    this.runEventAction(
+      id,
+      this.eventService.unpublishOrganizerEvent(id),
+      'Event unpublished. It is no longer visible to the public.',
+      'Failed to unpublish event.',
+    );
   }
 
   deleteDraft(id: number, title: string): void {
+    if (this.pendingEventIds.has(id)) return;
     if (confirm(`Are you sure you want to permanently delete the draft event "${title}"?`)) {
-      this.eventService.deleteOrganizerDraftEvent(id).subscribe({
-        next: () => {
-          this.actionMessage = 'Draft event deleted.';
-          this.loadEvents();
-        },
-        error: (err) => {
-          this.errorMessage = err.message ?? 'Failed to delete draft.';
-        },
-      });
+      this.runEventAction(
+        id,
+        this.eventService.deleteOrganizerDraftEvent(id),
+        'Draft event deleted.',
+        'Failed to delete draft.',
+      );
     }
   }
 
   viewRegistrations(event: ApiEvent): void {
+    if (this.registrationRequestInFlight) return;
     this.selectedEventForRegistrations = event;
     this.isLoadingRegistrations = true;
     this.eventRegistrations = [];
+    this.registrationErrorMessage = '';
+    this.loadRegistrations(event);
+  }
 
+  private loadRegistrations(event: ApiEvent): void {
+    if (this.registrationRequestInFlight) return;
+    this.registrationRequestInFlight = true;
+    this.isLoadingRegistrations = true;
+    this.registrationErrorMessage = '';
     this.eventService.getOrganizerEventRegistrations(event.id).subscribe({
       next: (regs) => {
-        this.eventRegistrations = regs;
+        if (this.selectedEventForRegistrations?.id === event.id) {
+          this.eventRegistrations = regs;
+        }
+        this.registrationRequestInFlight = false;
         this.isLoadingRegistrations = false;
+        this.changeDetector.markForCheck();
       },
       error: (err) => {
-        this.errorMessage = 'Failed to load registrations.';
+        if (this.selectedEventForRegistrations?.id === event.id) {
+          this.registrationErrorMessage =
+            err.error?.message ?? err.message ?? 'Failed to load registrations.';
+        }
+        this.registrationRequestInFlight = false;
         this.isLoadingRegistrations = false;
+        this.changeDetector.markForCheck();
       },
     });
+  }
+
+  retryRegistrations(): void {
+    if (this.selectedEventForRegistrations) {
+      this.loadRegistrations(this.selectedEventForRegistrations);
+    }
   }
 
   closeRegistrationsModal(): void {
     this.selectedEventForRegistrations = null;
     this.eventRegistrations = [];
+    this.registrationErrorMessage = '';
   }
 
   getReservedSeats(): number {
     return this.eventRegistrations
       .filter((r) => r.status === 'CONFIRMED')
       .reduce((sum, r) => sum + (r.ticketCount || 1), 0);
+  }
+
+  isEventActionPending(id: number): boolean {
+    return this.pendingEventIds.has(id);
+  }
+
+  private runEventAction(
+    id: number,
+    action: Observable<unknown>,
+    successMessage: string,
+    failureMessage: string,
+  ): void {
+    if (this.pendingEventIds.has(id)) return;
+    this.pendingEventIds.add(id);
+    this.actionErrorMessage = '';
+    this.changeDetector.markForCheck();
+
+    action.subscribe({
+      next: () => {
+        this.pendingEventIds.delete(id);
+        this.actionMessage = successMessage;
+        this.actionErrorMessage = '';
+        this.changeDetector.markForCheck();
+        this.loadEvents();
+      },
+      error: (err) => {
+        this.pendingEventIds.delete(id);
+        this.actionErrorMessage = err.error?.message ?? err.message ?? failureMessage;
+        this.changeDetector.markForCheck();
+      },
+    });
   }
 
   getStatusBadgeClass(status?: string): string {
