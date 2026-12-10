@@ -65,6 +65,7 @@ export class AdminLayoutComponent {
     { path: '/admin/requests', label: 'Organizer Requests' },
     { path: '/admin/events', label: 'Events' },
     { path: '/admin/registrations', label: 'Registrations' },
+    { path: '/admin/payments', label: 'Payments' },
     { path: '/admin/reports', label: 'Reports & Moderation' },
     { path: '/admin/analytics', label: 'Analytics' },
     { path: '/admin/audit-logs', label: 'Audit Logs' },

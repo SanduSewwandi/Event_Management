@@ -80,6 +80,45 @@ public interface RegistrationRepository extends JpaRepository<Registration, Long
     long sumTicketsByEventIdAndStatus(@Param("eventId") Long eventId, @Param("status") RegistrationStatus status);
 
     @Query("""
+            SELECT COALESCE(SUM(r.ticketCount), 0) FROM Registration r
+            WHERE r.event.id = :eventId AND (
+                r.status = com.evently.backend.registration.RegistrationStatus.CONFIRMED
+                OR (r.status = com.evently.backend.registration.RegistrationStatus.PENDING_PAYMENT
+                    AND r.reservationExpiresAt > :now)
+            )
+            """)
+    long sumActiveSeatsByEventId(@Param("eventId") Long eventId, @Param("now") LocalDateTime now);
+
+    @Query("""
+            SELECT r.event.id AS eventId, COALESCE(SUM(r.ticketCount), 0) AS registeredCount
+            FROM Registration r
+            WHERE r.event.id IN :eventIds AND (
+                r.status = com.evently.backend.registration.RegistrationStatus.CONFIRMED
+                OR (r.status = com.evently.backend.registration.RegistrationStatus.PENDING_PAYMENT
+                    AND r.reservationExpiresAt > :now)
+            )
+            GROUP BY r.event.id
+            """)
+    List<EventTicketTotal> sumActiveSeatsByEventIds(
+            @Param("eventIds") List<Long> eventIds,
+            @Param("now") LocalDateTime now
+    );
+
+    List<Registration> findByStatusAndReservationExpiresAtLessThanEqual(
+            RegistrationStatus status,
+            LocalDateTime expiresAt
+    );
+
+    @Query("""
+            SELECT r.id FROM Registration r
+            WHERE r.status = :status AND r.reservationExpiresAt <= :expiresAt
+            """)
+    List<Long> findIdsByStatusAndReservationExpiresAtLessThanEqual(
+            @Param("status") RegistrationStatus status,
+            @Param("expiresAt") LocalDateTime expiresAt
+    );
+
+    @Query("""
             SELECT r.event.id AS eventId, COALESCE(SUM(r.ticketCount), 0) AS registeredCount
             FROM Registration r
             WHERE r.event.id IN :eventIds AND r.status = :status
@@ -100,9 +139,21 @@ public interface RegistrationRepository extends JpaRepository<Registration, Long
 
     Optional<Registration> findByEventIdAndAttendeeEmailIgnoreCase(Long eventId, String attendeeEmail);
 
+    @Lock(LockModeType.PESSIMISTIC_WRITE)
+    @Query("""
+            SELECT r FROM Registration r
+            WHERE r.event.id = :eventId AND LOWER(r.attendeeEmail) = LOWER(:attendeeEmail)
+            """)
+    Optional<Registration> findByEventIdAndAttendeeEmailIgnoreCaseWithLock(
+            @Param("eventId") Long eventId,
+            @Param("attendeeEmail") String attendeeEmail
+    );
+
     List<Registration> findByAttendeeUserIdOrderByRegisteredAtDesc(Long attendeeUserId);
 
     List<Registration> findAllByOrderByRegisteredAtDesc();
+
+    List<Registration> findAllByStatus(RegistrationStatus status);
 
     @Lock(LockModeType.PESSIMISTIC_WRITE)
     @Query("SELECT r FROM Registration r WHERE r.id = :id")

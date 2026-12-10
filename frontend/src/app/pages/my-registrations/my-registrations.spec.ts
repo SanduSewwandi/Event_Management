@@ -12,6 +12,7 @@ import { MyRegistrationsComponent } from './my-registrations';
 
 const API = 'http://localhost:8084/api';
 const REGISTRATIONS_URL = `${API}/registrations/my-registrations`;
+const PAYMENTS_URL = `${API}/payments/my-payments`;
 const registration: ApiRegistrationResponse = {
   id: 33,
   eventId: 8,
@@ -63,6 +64,7 @@ describe('MyRegistrationsComponent', () => {
     expect(request.request.method).toBe('GET');
     expect(request.request.headers.get('Authorization')).toBe('Bearer user-session-token');
     request.flush([registration]);
+    http.expectOne(PAYMENTS_URL).flush([]);
     fixture.detectChanges();
 
     expect(fixture.componentInstance.isLoading).toBe(false);
@@ -76,6 +78,7 @@ describe('MyRegistrationsComponent', () => {
     const fixture = TestBed.createComponent(MyRegistrationsComponent);
     fixture.detectChanges();
     http.expectOne(REGISTRATIONS_URL).flush([]);
+    http.expectOne(PAYMENTS_URL).flush([]);
     fixture.detectChanges();
 
     expect(fixture.componentInstance.isLoading).toBe(false);
@@ -100,6 +103,7 @@ describe('MyRegistrationsComponent', () => {
     );
     fixture.componentInstance.loadRegistrations();
     http.expectOne(REGISTRATIONS_URL).flush([registration]);
+    http.expectOne(PAYMENTS_URL).flush([]);
     fixture.detectChanges();
     expect(fixture.componentInstance.loadError).toBe('');
     expect(fixture.nativeElement.textContent).toContain('My API Event');
@@ -110,6 +114,7 @@ describe('MyRegistrationsComponent', () => {
     const fixture = TestBed.createComponent(MyRegistrationsComponent);
     fixture.detectChanges();
     http.expectOne(REGISTRATIONS_URL).flush([registration]);
+    http.expectOne(PAYMENTS_URL).flush([]);
     fixture.detectChanges();
 
     const buttons = fixture.nativeElement.querySelectorAll('button') as NodeListOf<HTMLButtonElement>;
@@ -123,6 +128,7 @@ describe('MyRegistrationsComponent', () => {
     cancelRequest.flush({ ...registration, status: 'CANCELLED' });
 
     http.expectOne(REGISTRATIONS_URL).flush([{ ...registration, status: 'CANCELLED' }]);
+    http.expectOne(PAYMENTS_URL).flush([]);
     fixture.detectChanges();
     expect(fixture.componentInstance.successMessage).toContain('has been cancelled');
     expect(fixture.nativeElement.textContent).toContain('CANCELLED');
@@ -133,6 +139,7 @@ describe('MyRegistrationsComponent', () => {
     const fixture = TestBed.createComponent(MyRegistrationsComponent);
     fixture.detectChanges();
     http.expectOne(REGISTRATIONS_URL).flush([registration]);
+    http.expectOne(PAYMENTS_URL).flush([]);
     fixture.detectChanges();
 
     const buttons = fixture.nativeElement.querySelectorAll('button') as NodeListOf<HTMLButtonElement>;
@@ -149,5 +156,30 @@ describe('MyRegistrationsComponent', () => {
     expect(fixture.componentInstance.cancellingIds.size).toBe(0);
     expect(fixture.componentInstance.errorMessage).toBe('You can only cancel your own registrations.');
     expect(fixture.nativeElement.textContent).toContain('My API Event');
+  });
+
+  it('shows the latest payment status and amount with its payment details link', () => {
+    const fixture = TestBed.createComponent(MyRegistrationsComponent);
+    fixture.detectChanges();
+    http.expectOne(REGISTRATIONS_URL).flush([registration]);
+    http.expectOne(PAYMENTS_URL).flush([{
+      paymentId: 'opaque-payment-id',
+      registrationId: registration.id,
+      eventId: registration.eventId,
+      eventTitle: registration.eventTitle,
+      amount: 3000,
+      currency: 'LKR',
+      status: 'SUCCESS',
+      registrationStatus: 'CONFIRMED',
+      statusMessage: 'Payment verified.',
+      createdAt: '2026-12-01T10:00:00',
+      verifiedAt: '2026-12-01T10:05:00',
+      retryAllowed: false,
+    }]);
+    fixture.detectChanges();
+
+    expect(fixture.nativeElement.textContent).toContain('Payment: SUCCESS');
+    expect(fixture.nativeElement.textContent).toContain('LKR 3,000.00');
+    expect(fixture.nativeElement.querySelector('a[href*="paymentId=opaque-payment-id"]')).toBeTruthy();
   });
 });

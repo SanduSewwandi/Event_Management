@@ -48,6 +48,12 @@ import { AuthService } from '../../services/auth.service';
                 class="text-sm font-medium text-slate-700 hover:text-indigo-600 transition-colors">
                 My Registrations
               </a>
+              <a
+                routerLink="/my-tickets"
+                routerLinkActive="text-indigo-600 font-semibold"
+                class="text-sm font-medium text-slate-700 hover:text-indigo-600 transition-colors">
+                My Tickets
+              </a>
 
               <!-- Organizer & Admin Specific Navigation -->
               @if (authService.isOrganizer()) {
@@ -207,6 +213,12 @@ import { AuthService } from '../../services/auth.service';
                 (click)="closeMobileMenu()"
                 class="px-3 py-2 rounded-lg text-sm font-medium text-slate-700 hover:text-indigo-600 hover:bg-slate-50">
                 My Registrations
+              </a>
+              <a
+                routerLink="/my-tickets"
+                (click)="closeMobileMenu()"
+                class="px-3 py-2 rounded-lg text-sm font-medium text-slate-700 hover:text-indigo-600 hover:bg-slate-50">
+                My Tickets
               </a>
 
               @if (authService.isRegularUser()) {

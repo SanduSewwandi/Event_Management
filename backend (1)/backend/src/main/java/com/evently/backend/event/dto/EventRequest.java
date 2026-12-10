@@ -50,5 +50,26 @@ public record EventRequest(
         @Min(value = 1, message = "Capacity must be at least 1")
         Integer capacity,
 
-        EventStatus status
-) {}
+        EventStatus status,
+
+        @Size(min = 3, max = 3, message = "Ticket currency must be a three-letter currency code")
+        String ticketCurrency
+) {
+    public EventRequest(
+            String title,
+            String description,
+            LocalDateTime startDateTime,
+            LocalDateTime endDateTime,
+            String location,
+            EventType eventType,
+            String onlineMeetingLink,
+            String posterUrl,
+            BigDecimal ticketPrice,
+            EventCategory category,
+            Integer capacity,
+            EventStatus status
+    ) {
+        this(title, description, startDateTime, endDateTime, location, eventType,
+                onlineMeetingLink, posterUrl, ticketPrice, category, capacity, status, null);
+    }
+}

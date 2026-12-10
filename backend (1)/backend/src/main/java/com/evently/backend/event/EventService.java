@@ -7,6 +7,8 @@ import com.evently.backend.event.dto.OrganizerDashboardStatsDto;
 import com.evently.backend.registration.Registration;
 import com.evently.backend.registration.RegistrationRepository;
 import com.evently.backend.registration.RegistrationStatus;
+import com.evently.backend.ticket.EventTicketRepository;
+import com.evently.backend.payment.PaymentAttemptRepository;
 import com.evently.backend.user.User;
 import com.evently.backend.user.UserRole;
 import org.springframework.http.HttpStatus;
@@ -24,13 +26,19 @@ public class EventService {
     private final EventRepository eventRepository;
     private final RegistrationRepository registrationRepository;
     private final PlatformSettingsService platformSettingsService;
+    private final EventTicketRepository ticketRepository;
+    private final PaymentAttemptRepository paymentRepository;
 
     public EventService(EventRepository eventRepository,
                         RegistrationRepository registrationRepository,
-                        PlatformSettingsService platformSettingsService) {
+                        PlatformSettingsService platformSettingsService,
+                        EventTicketRepository ticketRepository,
+                        PaymentAttemptRepository paymentRepository) {
         this.eventRepository = eventRepository;
         this.registrationRepository = registrationRepository;
         this.platformSettingsService = platformSettingsService;
+        this.ticketRepository = ticketRepository;
+        this.paymentRepository = paymentRepository;
     }
 
     // ── Public Event Discovery ──────────────────────────────────────────────
@@ -58,7 +66,7 @@ public class EventService {
                 .map(Event::getId)
                 .toList();
         Map<Long, Long> registeredCounts = registrationRepository
-                .sumTicketsByEventIdsAndStatus(eventIds, RegistrationStatus.CONFIRMED)
+                .sumActiveSeatsByEventIds(eventIds, java.time.LocalDateTime.now())
                 .stream()
                 .collect(Collectors.toMap(
                         RegistrationRepository.EventTicketTotal::getEventId,
@@ -101,6 +109,7 @@ public class EventService {
 
         Event event = new Event();
         populateEventData(event, request);
+        event.setTicketCurrency(request.ticketCurrency() == null ? "LKR" : request.ticketCurrency());
         event.setOrganizer(organizer);
 
         EventStatus initialStatus = request.status() != null ? request.status() : EventStatus.DRAFT;
@@ -166,6 +175,13 @@ public class EventService {
                     "Only draft events can be deleted. Please unpublish or contact support for live events."
             );
         }
+        if (paymentRepository.countByEventId(eventId) > 0) {
+            throw new ResponseStatusException(
+                    HttpStatus.CONFLICT,
+                    "Events with payment history cannot be deleted."
+            );
+        }
+        ticketRepository.deleteByEvent_Id(eventId);
         registrationRepository.deleteByEventId(eventId);
         eventRepository.delete(event);
     }
@@ -234,6 +250,16 @@ public class EventService {
                     "Event end date and time must be after the start date and time."
             );
         }
+        if (request.ticketCurrency() != null
+                && !"LKR".equalsIgnoreCase(request.ticketCurrency())
+                && !"USD".equalsIgnoreCase(request.ticketCurrency())) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Only LKR and legacy USD event prices are supported.");
+        }
+        if (request.ticketPrice() != null && request.ticketPrice().signum() > 0
+                && request.ticketCurrency() != null
+                && request.ticketCurrency().isBlank()) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Paid events must specify a ticket currency.");
+        }
     }
 
     private void populateEventData(Event event, EventRequest request) {
@@ -248,13 +274,13 @@ public class EventService {
         event.setOnlineMeetingLink(request.onlineMeetingLink() != null ? request.onlineMeetingLink().trim() : null);
         event.setPosterUrl(request.posterUrl() != null ? request.posterUrl().trim() : null);
         event.setTicketPrice(request.ticketPrice());
+        if (request.ticketCurrency() != null) {
+            event.setTicketCurrency(request.ticketCurrency().toUpperCase(java.util.Locale.ROOT));
+        }
     }
 
     public EventResponse toResponse(Event event) {
-        long regCount = registrationRepository.sumTicketsByEventIdAndStatus(
-                event.getId(),
-                RegistrationStatus.CONFIRMED
-        );
+        long regCount = registrationRepository.sumActiveSeatsByEventId(event.getId(), java.time.LocalDateTime.now());
         return EventResponse.fromEntity(event, regCount);
     }
 }

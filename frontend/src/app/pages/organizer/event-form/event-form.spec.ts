@@ -53,7 +53,7 @@ describe('Organizer EventForm pricing', () => {
     return fixture.componentInstance;
   }
 
-  it('sends the organizer-entered USD price to the existing event API', () => {
+  it('sends the organizer-entered LKR price and currency to the existing event API', () => {
     const component = makeFixture();
     component.ticketPrice = 19.95;
     const navigate = vi.spyOn(TestBed.inject(Router), 'navigate').mockResolvedValue(true);
@@ -63,6 +63,7 @@ describe('Organizer EventForm pricing', () => {
     const request = http.expectOne(`${API}/organizer/events`);
     expect(request.request.method).toBe('POST');
     expect(request.request.body.ticketPrice).toBe(19.95);
+    expect(request.request.body.ticketCurrency).toBe('LKR');
     request.flush({ id: 5 });
     expect(navigate).toHaveBeenCalledWith(['/organizer/events']);
   });

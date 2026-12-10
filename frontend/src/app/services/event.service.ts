@@ -76,12 +76,12 @@ function formatTime(isoDateTime?: string): string {
   });
 }
 
-function formatPrice(ticketPrice?: number | null): string {
+function formatPrice(ticketPrice?: number | null, ticketCurrency = 'USD'): string {
   if (ticketPrice == null) return 'Price not set';
   if (ticketPrice === 0) return 'Free';
   return new Intl.NumberFormat('en-US', {
     style: 'currency',
-    currency: 'USD',
+    currency: ticketCurrency,
   }).format(ticketPrice);
 }
 
@@ -104,8 +104,9 @@ export function mapApiEventToItem(api: ApiEvent): EventItem {
     endTime: formatTime(api.endDateTime),
     location: api.location,
     venueName: api.location,
-    price: formatPrice(api.ticketPrice),
+    price: formatPrice(api.ticketPrice, api.ticketCurrency ?? 'USD'),
     ticketPrice: api.ticketPrice,
+    ticketCurrency: api.ticketCurrency ?? 'USD',
     imageUrl: displayImage,
     organizer: api.organizerName ?? 'Evently Organizer',
     organizerId: api.organizerId,

@@ -27,7 +27,8 @@ public record EventResponse(
         long registeredCount,
         long availableSeats,
         LocalDateTime createdAt,
-        LocalDateTime updatedAt
+        LocalDateTime updatedAt,
+        String ticketCurrency
 ) {
     public static EventResponse fromEntity(Event event, long registeredCount) {
         int cap = event.getCapacity() != null ? event.getCapacity() : 0;
@@ -52,7 +53,8 @@ public record EventResponse(
                 registeredCount,
                 available,
                 event.getCreatedAt(),
-                event.getUpdatedAt()
+                event.getUpdatedAt(),
+                event.getTicketCurrency() == null ? "USD" : event.getTicketCurrency()
         );
     }
 }

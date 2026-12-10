@@ -49,6 +49,12 @@ public class Registration {
     @Column(nullable = false, updatable = false)
     private LocalDateTime registeredAt;
 
+    @Column(name = "reservation_expires_at")
+    private LocalDateTime reservationExpiresAt;
+
+    @Column(name = "confirmed_payment_order_id", length = 64)
+    private String confirmedPaymentOrderId;
+
     public Registration() {
     }
 
@@ -116,5 +122,21 @@ public class Registration {
 
     public LocalDateTime getRegisteredAt() {
         return registeredAt;
+    }
+
+    public LocalDateTime getReservationExpiresAt() {
+        return reservationExpiresAt;
+    }
+
+    public void setReservationExpiresAt(LocalDateTime reservationExpiresAt) {
+        this.reservationExpiresAt = reservationExpiresAt;
+    }
+
+    public String getConfirmedPaymentOrderId() {
+        return confirmedPaymentOrderId;
+    }
+
+    public void setConfirmedPaymentOrderId(String confirmedPaymentOrderId) {
+        this.confirmedPaymentOrderId = confirmedPaymentOrderId;
     }
 }

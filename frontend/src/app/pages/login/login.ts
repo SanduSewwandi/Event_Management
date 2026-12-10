@@ -236,9 +236,15 @@ export class LoginComponent implements OnInit {
   readonly welcomeName = signal('');
 
   touched: Record<string, boolean> = {};
+  private returnUrl = '';
 
   ngOnInit(): void {
     this.route.queryParamMap.subscribe((params) => {
+      const requestedReturnUrl = params.get('returnUrl') ?? '';
+      if (requestedReturnUrl.startsWith('/payment/result')
+          || requestedReturnUrl.startsWith('/my-registrations')) {
+        this.returnUrl = requestedReturnUrl;
+      }
       if (params.get('sessionExpired') === 'true') {
         const msg = params.get('message') || 'Your session has expired. Please sign in again.';
         this.sessionExpiredMessage.set(msg);
@@ -297,10 +303,13 @@ export class LoginComponent implements OnInit {
           this.isLoading.set(false);
           this.welcomeName.set(response.fullName);
           this.submittedSuccessfully.set(true);
-          const destination = this.authService.isAdmin()
-            ? ['/admin/dashboard']
-            : ['/'];
-          setTimeout(() => this.router.navigate(destination), 1500);
+          setTimeout(() => {
+            if (this.returnUrl) {
+              this.router.navigateByUrl(this.returnUrl);
+              return;
+            }
+            this.router.navigate(this.authService.isAdmin() ? ['/admin/dashboard'] : ['/']);
+          }, 1500);
         },
         error: (err: Error) => {
           this.isLoading.set(false);

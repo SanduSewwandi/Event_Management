@@ -6,6 +6,7 @@ import com.evently.backend.event.EventRepository;
 import com.evently.backend.event.EventStatus;
 import com.evently.backend.event.EventType;
 import com.evently.backend.registration.RegistrationRepository;
+import com.evently.backend.ticket.EventTicketRepository;
 import com.evently.backend.user.*;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
@@ -34,7 +35,10 @@ import static org.junit.jupiter.api.Assertions.*;
  * Uses a real server (RANDOM_PORT) so HTTP-layer concerns
  * (malformed JSON, missing headers) are exercised via RestTemplate.
  */
-@SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT)
+@SpringBootTest(
+        webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT,
+        properties = "evently.ticket.encryption-key=MDEyMzQ1Njc4OUFCQ0RFRjAxMjM0NTY3ODlBQkNERUY="
+)
 @Import(GlobalExceptionHandlerTest.TestExceptionController.class)
 class GlobalExceptionHandlerTest {
 
@@ -59,6 +63,9 @@ class GlobalExceptionHandlerTest {
     private RegistrationRepository registrationRepository;
 
     @Autowired
+    private EventTicketRepository ticketRepository;
+
+    @Autowired
     private PlatformTransactionManager transactionManager;
 
     private String baseUrl;
@@ -75,6 +82,7 @@ class GlobalExceptionHandlerTest {
     void tearDown() {
         new TransactionTemplate(transactionManager).executeWithoutResult(status -> {
             for (Long eventId : createdEventIds) {
+                ticketRepository.deleteByEvent_Id(eventId);
                 registrationRepository.deleteByEventId(eventId);
                 eventRepository.deleteById(eventId);
             }

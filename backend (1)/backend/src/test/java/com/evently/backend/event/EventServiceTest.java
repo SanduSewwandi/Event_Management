@@ -4,6 +4,8 @@ import com.evently.backend.admin.PlatformSettingsService;
 import com.evently.backend.event.dto.EventResponse;
 import com.evently.backend.registration.RegistrationRepository;
 import com.evently.backend.registration.RegistrationStatus;
+import com.evently.backend.ticket.EventTicketRepository;
+import com.evently.backend.payment.PaymentAttemptRepository;
 import org.junit.jupiter.api.Test;
 
 import java.math.BigDecimal;
@@ -19,9 +21,11 @@ class EventServiceTest {
 
     private final EventRepository eventRepository = mock(EventRepository.class);
     private final RegistrationRepository registrationRepository = mock(RegistrationRepository.class);
+    private final EventTicketRepository ticketRepository = mock(EventTicketRepository.class);
     private final PlatformSettingsService platformSettingsService = mock(PlatformSettingsService.class);
+    private final PaymentAttemptRepository paymentRepository = mock(PaymentAttemptRepository.class);
     private final EventService eventService = new EventService(
-            eventRepository, registrationRepository, platformSettingsService
+            eventRepository, registrationRepository, platformSettingsService, ticketRepository, paymentRepository
     );
 
     @Test
@@ -40,18 +44,13 @@ class EventServiceTest {
         RegistrationRepository.EventTicketTotal thirdTotal = mock(RegistrationRepository.EventTicketTotal.class);
         when(thirdTotal.getEventId()).thenReturn(3L);
         when(thirdTotal.getRegisteredCount()).thenReturn(2L);
-        when(registrationRepository.sumTicketsByEventIdsAndStatus(
-                List.of(1L, 2L, 3L),
-                RegistrationStatus.CONFIRMED
-        )).thenReturn(List.of(firstTotal, thirdTotal));
+        when(registrationRepository.sumActiveSeatsByEventIds(eq(List.of(1L, 2L, 3L)), any()))
+                .thenReturn(List.of(firstTotal, thirdTotal));
 
         List<EventResponse> result = eventService.getAllPublished(null);
 
         assertEquals(List.of(4L, 0L, 2L), result.stream().map(EventResponse::registeredCount).toList());
-        verify(registrationRepository).sumTicketsByEventIdsAndStatus(
-                List.of(1L, 2L, 3L),
-                RegistrationStatus.CONFIRMED
-        );
+        verify(registrationRepository).sumActiveSeatsByEventIds(eq(List.of(1L, 2L, 3L)), any());
         verify(registrationRepository, never()).sumTicketsByEventIdAndStatus(anyLong(), any());
     }
 
@@ -77,25 +76,20 @@ class EventServiceTest {
         when(enabled.getCategory()).thenReturn(EventCategory.MUSIC);
         when(eventRepository.findByStatusOrderByStartDateTimeAsc(EventStatus.PUBLISHED))
                 .thenReturn(List.of(disabled, enabled));
-        when(registrationRepository.sumTicketsByEventIdsAndStatus(
-                List.of(2L), RegistrationStatus.CONFIRMED
-        )).thenReturn(List.of());
+        when(registrationRepository.sumActiveSeatsByEventIds(eq(List.of(2L)), any()))
+                .thenReturn(List.of());
 
         List<EventResponse> result = eventService.getAllPublished(null);
 
         assertEquals(List.of(2L), result.stream().map(EventResponse::id).toList());
-        verify(registrationRepository).sumTicketsByEventIdsAndStatus(
-                List.of(2L), RegistrationStatus.CONFIRMED
-        );
+        verify(registrationRepository).sumActiveSeatsByEventIds(eq(List.of(2L)), any());
     }
 
     @Test
     void eventResponseIncludesThePersistedTicketPrice() {
         Event event = event(4L);
         when(event.getTicketPrice()).thenReturn(new BigDecimal("19.95"));
-        when(registrationRepository.sumTicketsByEventIdAndStatus(
-                4L, RegistrationStatus.CONFIRMED
-        )).thenReturn(0L);
+        when(registrationRepository.sumActiveSeatsByEventId(eq(4L), any())).thenReturn(0L);
 
         EventResponse response = eventService.toResponse(event);
 

@@ -10,6 +10,9 @@ import com.evently.backend.registration.RegistrationStatus;
 import com.evently.backend.registration.RegistrationClaimToken;
 import com.evently.backend.registration.RegistrationClaimTokenRepository;
 import com.evently.backend.registration.dto.RegistrationRequest;
+import com.evently.backend.ticket.EventTicketRepository;
+import com.evently.backend.ticket.EventTicketService;
+import com.evently.backend.ticket.dto.EventTicketResponse;
 import com.evently.backend.user.User;
 import com.evently.backend.user.UserRepository;
 import com.evently.backend.user.UserRole;
@@ -50,7 +53,8 @@ import static org.junit.jupiter.api.Assertions.*;
         webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT,
         properties = {
                 "evently.mail.enabled=true",
-                "spring.mail.host=test-smtp"
+                "spring.mail.host=test-smtp",
+                "evently.ticket.encryption-key=MDEyMzQ1Njc4OUFCQ0RFRjAxMjM0NTY3ODlBQkNERUY="
         }
 )
 @Import(RegistrationAuthorizationIntegrationTest.MailTestConfiguration.class)
@@ -70,6 +74,12 @@ class RegistrationAuthorizationIntegrationTest {
 
     @Autowired
     private RegistrationRepository registrationRepository;
+
+    @Autowired
+    private EventTicketRepository ticketRepository;
+
+    @Autowired
+    private EventTicketService ticketService;
 
     @Autowired
     private RegistrationClaimTokenRepository claimTokenRepository;
@@ -101,6 +111,7 @@ class RegistrationAuthorizationIntegrationTest {
         new TransactionTemplate(transactionManager).executeWithoutResult(status -> {
             for (Long eventId : createdEventIds) {
                 claimTokenRepository.deleteByRegistration_Event_Id(eventId);
+                ticketRepository.deleteByEvent_Id(eventId);
                 registrationRepository.deleteByEventId(eventId);
                 eventRepository.deleteById(eventId);
             }
@@ -488,7 +499,10 @@ class RegistrationAuthorizationIntegrationTest {
         assertNull(guest.getAttendeeUser());
         assertEquals(2, guest.getTicketCount());
 
-        User attendee = createUser(UserRole.USER, "account-owner@example.com");
+        User attendee = createUser(
+                UserRole.USER,
+                "account-owner-" + UUID.randomUUID() + "@example.com"
+        );
         HttpHeaders headers = bearerHeaders(createSession(attendee));
         headers.setContentType(MediaType.APPLICATION_JSON);
         ResponseEntity<RegistrationResponse> accountResponse = restTemplate.postForEntity(
@@ -534,6 +548,7 @@ class RegistrationAuthorizationIntegrationTest {
                 attendee,
                 "other-attendee@example.com",
                 1);
+        ticketService.issueTicketsForConfirmation(accountRegistration);
 
         ResponseEntity<RegistrationResponse[]> response = restTemplate.exchange(
                 baseUrl + "/registrations/my-registrations",
@@ -546,6 +561,17 @@ class RegistrationAuthorizationIntegrationTest {
         assertNotNull(response.getBody());
         assertEquals(1, response.getBody().length);
         assertEquals(accountRegistration.getId(), response.getBody()[0].id());
+
+        ResponseEntity<EventTicketResponse[]> tickets = restTemplate.exchange(
+                baseUrl + "/tickets/my-tickets",
+                HttpMethod.GET,
+                new HttpEntity<>(bearerHeaders(createSession(attendee))),
+                EventTicketResponse[].class
+        );
+        assertEquals(HttpStatus.OK, tickets.getStatusCode());
+        assertNotNull(tickets.getBody());
+        assertEquals(1, tickets.getBody().length);
+        assertEquals(accountRegistration.getEvent().getId(), tickets.getBody()[0].eventId());
     }
 
     @Test

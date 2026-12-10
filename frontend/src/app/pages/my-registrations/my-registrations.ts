@@ -1,16 +1,18 @@
 import { ChangeDetectorRef, Component, OnInit, inject } from '@angular/core';
-import { RouterLink } from '@angular/router';
-import { DatePipe } from '@angular/common';
+import { ActivatedRoute, RouterLink } from '@angular/router';
+import { DatePipe, DecimalPipe } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { EventService } from '../../services/event.service';
 import { AuthService } from '../../services/auth.service';
 import { RegistrationApiService } from '../../services/registration-api.service';
 import { ApiRegistrationResponse } from '../../models/event.model';
+import { PaymentApiService } from '../../services/payment-api.service';
+import { PaymentStatusResponse } from '../../models/payment.model';
 
 @Component({
   selector: 'app-my-registrations',
   standalone: true,
-  imports: [RouterLink, DatePipe, FormsModule],
+  imports: [RouterLink, DatePipe, DecimalPipe, FormsModule],
   template: `
     <div class="min-h-screen bg-slate-50/60 pb-24">
 
@@ -54,6 +56,12 @@ import { ApiRegistrationResponse } from '../../models/event.model';
           <div class="p-4 rounded-2xl bg-rose-50 border border-rose-200 text-xs text-rose-800 flex items-center justify-between">
             <span>{{ errorMessage }}</span>
             <button (click)="errorMessage = ''">&times;</button>
+          </div>
+        }
+        @if (paymentLoadError) {
+          <div class="rounded-xl border border-amber-200 bg-amber-50 p-4 text-xs text-amber-900" role="alert">
+            {{ paymentLoadError }}
+            <button type="button" class="ml-2 font-semibold underline" (click)="loadPayments()">Retry</button>
           </div>
         }
 
@@ -177,7 +185,7 @@ import { ApiRegistrationResponse } from '../../models/event.model';
                     <div class="flex items-center gap-2">
                       <span
                         class="text-[10px] font-bold px-2 py-0.5 rounded-full"
-                        [class]="reg.status === 'CONFIRMED' ? 'bg-emerald-100 text-emerald-800' : 'bg-rose-100 text-rose-800'">
+                        [class]="reg.status === 'CONFIRMED' ? 'bg-emerald-100 text-emerald-800' : reg.status === 'PENDING_PAYMENT' ? 'bg-amber-100 text-amber-800' : 'bg-rose-100 text-rose-800'">
                         {{ reg.status }}
                       </span>
                       <span class="inline-flex items-center px-2 py-0.5 rounded-full text-[11px] font-semibold bg-indigo-50 text-indigo-700 border border-indigo-200">
@@ -197,6 +205,25 @@ import { ApiRegistrationResponse } from '../../models/event.model';
                     <p class="text-xs text-slate-500">
                       Attendee: <strong class="text-slate-700">{{ reg.attendeeName }}</strong> ({{ reg.attendeeEmail }})
                     </p>
+                    @if (paymentByRegistration.get(reg.id); as payment) {
+                      <div class="mt-3 flex flex-wrap items-center gap-x-4 gap-y-2 rounded-xl bg-slate-50 p-3 text-xs">
+                        <span class="font-semibold text-slate-700">Payment: {{ payment.status }}</span>
+                        <span>{{ payment.currency }} {{ payment.amount | number:'1.2-2' }}</span>
+                        @if (payment.verifiedAt) {
+                          <span>Paid {{ payment.verifiedAt | date:'mediumDate' }}</span>
+                        }
+                        <a [routerLink]="['/payment/result']" [queryParams]="{ paymentId: payment.paymentId, registrationId: reg.id }"
+                          class="font-semibold text-indigo-700 underline">Payment details</a>
+                        @if (payment.retryAllowed) {
+                          <a [routerLink]="['/events', reg.eventId, 'register']"
+                            class="font-semibold text-indigo-700 underline">Retry payment</a>
+                        }
+                        @if (payment.status === 'EXPIRED') {
+                          <a [routerLink]="['/events', reg.eventId]"
+                            class="font-semibold text-indigo-700 underline">Book again</a>
+                        }
+                      </div>
+                    }
                   </div>
 
                   <div class="flex items-center gap-2 shrink-0 pt-3 sm:pt-0 border-t sm:border-t-0 border-slate-100">
@@ -206,7 +233,7 @@ import { ApiRegistrationResponse } from '../../models/event.model';
                       View Event
                     </a>
 
-                    @if (reg.status === 'CONFIRMED') {
+                    @if (reg.status === 'CONFIRMED' || reg.status === 'PENDING_PAYMENT') {
                       <button
                         type="button"
                         (click)="cancelBooking(reg.id, reg.eventTitle)"
@@ -229,10 +256,14 @@ import { ApiRegistrationResponse } from '../../models/event.model';
 export class MyRegistrationsComponent implements OnInit {
   private readonly eventService = inject(EventService);
   private readonly registrationApi = inject(RegistrationApiService);
+  private readonly paymentApi = inject(PaymentApiService);
+  private readonly route = inject(ActivatedRoute);
   private readonly changeDetector = inject(ChangeDetectorRef);
   readonly authService = inject(AuthService);
 
   registrations: ApiRegistrationResponse[] = [];
+  paymentByRegistration = new Map<number, PaymentStatusResponse>();
+  paymentLoadError = '';
   isLoading = true;
   loadError = '';
   readonly cancellingIds = new Set<number>();
@@ -247,6 +278,8 @@ export class MyRegistrationsComponent implements OnInit {
   isVerifyingClaim = false;
 
   ngOnInit(): void {
+    const claimReference = this.route.snapshot.queryParamMap.get('claimRegistration');
+    if (claimReference) this.claimRegistrationReference = `EVT-REG-${claimReference}`;
     this.loadRegistrations();
   }
 
@@ -257,12 +290,32 @@ export class MyRegistrationsComponent implements OnInit {
     this.eventService.getMyRegistrations().subscribe({
       next: (data) => {
         this.registrations = data;
+        this.loadPayments();
         this.isLoading = false;
         this.changeDetector.markForCheck();
       },
       error: (err) => {
         this.loadError = this.getRequestErrorMessage(err, 'Failed to load registrations.');
         this.isLoading = false;
+        this.changeDetector.markForCheck();
+      },
+    });
+  }
+
+  loadPayments(): void {
+    this.paymentLoadError = '';
+    this.paymentApi.getMyPayments().subscribe({
+      next: (payments) => {
+        this.paymentByRegistration = new Map();
+        for (const payment of payments) {
+          if (!this.paymentByRegistration.has(payment.registrationId)) {
+            this.paymentByRegistration.set(payment.registrationId, payment);
+          }
+        }
+        this.changeDetector.markForCheck();
+      },
+      error: () => {
+        this.paymentLoadError = 'Payment status could not be loaded.';
         this.changeDetector.markForCheck();
       },
     });

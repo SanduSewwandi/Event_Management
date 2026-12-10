@@ -18,6 +18,7 @@ export interface EventItem {
   capacity?: number;
   availableSeats?: number;
   ticketPrice?: number | null;
+  ticketCurrency?: 'LKR' | 'USD' | string;
   status?: 'DRAFT' | 'PUBLISHED' | 'UNPUBLISHED' | 'COMPLETED';
   eventType?: 'PHYSICAL' | 'ONLINE' | 'HYBRID';
   onlineMeetingLink?: string;
@@ -43,6 +44,7 @@ export interface ApiEvent {
   onlineMeetingLink?: string;
   posterUrl?: string;
   ticketPrice?: number | null;
+  ticketCurrency?: 'LKR' | 'USD' | string;
   category: 'TECHNOLOGY' | 'EDUCATION' | 'BUSINESS' | 'MUSIC' | 'SPORTS' | 'ART_AND_CULTURE' | 'COMMUNITY' | 'OTHER';
   capacity: number;
   status?: 'DRAFT' | 'PUBLISHED' | 'UNPUBLISHED' | 'COMPLETED';
@@ -64,6 +66,7 @@ export interface EventCreateUpdateDto {
   onlineMeetingLink?: string;
   posterUrl?: string;
   ticketPrice: number | null;
+  ticketCurrency?: 'LKR' | 'USD' | string;
   category: 'TECHNOLOGY' | 'EDUCATION' | 'BUSINESS' | 'MUSIC' | 'SPORTS' | 'ART_AND_CULTURE' | 'COMMUNITY' | 'OTHER';
   capacity: number;
   status?: 'DRAFT' | 'PUBLISHED' | 'UNPUBLISHED' | 'COMPLETED';
@@ -85,7 +88,7 @@ export interface ApiRegistrationResponse {
   attendeeName: string;
   attendeeEmail: string;
   ticketCount?: number;
-  status: 'CONFIRMED' | 'CANCELLED';
+  status: 'CONFIRMED' | 'CANCELLED' | 'PENDING_PAYMENT' | 'EXPIRED';
   registeredAt: string; // ISO-8601
 }
 

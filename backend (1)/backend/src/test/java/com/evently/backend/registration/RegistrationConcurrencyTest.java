@@ -7,6 +7,10 @@ import com.evently.backend.event.EventStatus;
 import com.evently.backend.event.EventType;
 import com.evently.backend.registration.dto.RegistrationRequest;
 import com.evently.backend.registration.dto.RegistrationResponse;
+import com.evently.backend.ticket.EventTicketRepository;
+import com.evently.backend.ticket.EventTicketService;
+import com.evently.backend.ticket.dto.EventTicketResponse;
+import com.evently.backend.ticket.dto.CheckInResponse;
 import com.evently.backend.user.User;
 import com.evently.backend.user.UserRepository;
 import com.evently.backend.user.UserRole;
@@ -30,7 +34,7 @@ import java.util.concurrent.TimeUnit;
 
 import static org.junit.jupiter.api.Assertions.*;
 
-@SpringBootTest
+@SpringBootTest(properties = "evently.ticket.encryption-key=MDEyMzQ1Njc4OUFCQ0RFRjAxMjM0NTY3ODlBQkNERUY=")
 class RegistrationConcurrencyTest {
 
     @Autowired
@@ -41,6 +45,12 @@ class RegistrationConcurrencyTest {
 
     @Autowired
     private RegistrationRepository registrationRepository;
+
+    @Autowired
+    private EventTicketRepository ticketRepository;
+
+    @Autowired
+    private EventTicketService ticketService;
 
     @Autowired
     private RegistrationService registrationService;
@@ -65,6 +75,7 @@ class RegistrationConcurrencyTest {
     void tearDown() {
         for (Long eventId : createdEventIds) {
             try {
+                ticketRepository.deleteByEvent_Id(eventId);
                 registrationRepository.deleteByEventId(eventId);
                 eventRepository.deleteById(eventId);
             } catch (Exception ignored) {
@@ -399,6 +410,43 @@ class RegistrationConcurrencyTest {
         for (ResponseStatusException rse : conflictList) {
             assertEquals(HttpStatus.CONFLICT, rse.getStatusCode());
         }
+    }
+
+    @Test
+    void simultaneousScansOnlyCheckInOneTicketOnce() throws Exception {
+        Event event = createPublishedEvent("Concurrent Check-in Event", 2);
+        User attendee = createAttendee("Check-in attendee", "checkin-" + UUID.randomUUID() + "@example.com");
+        RegistrationResponse registration = registrationService.register(
+                event.getId(),
+                new RegistrationRequest("Check-in attendee", attendee.getEmail(), 1),
+                attendee
+        );
+        EventTicketResponse ticket = ticketService.getMyTickets(attendee).get(0);
+
+        ExecutorService executor = Executors.newFixedThreadPool(2);
+        CountDownLatch readyLatch = new CountDownLatch(2);
+        CountDownLatch startLatch = new CountDownLatch(1);
+        List<java.util.concurrent.Future<CheckInResponse>> results = new ArrayList<>();
+        for (int i = 0; i < 2; i++) {
+            results.add(executor.submit(() -> {
+                readyLatch.countDown();
+                assertTrue(startLatch.await(5, TimeUnit.SECONDS));
+                return ticketService.checkIn(event.getId(), ticket.ticketCode(), testOrganizer);
+            }));
+        }
+
+        assertTrue(readyLatch.await(5, TimeUnit.SECONDS));
+        startLatch.countDown();
+        CheckInResponse first = results.get(0).get(10, TimeUnit.SECONDS);
+        CheckInResponse second = results.get(1).get(10, TimeUnit.SECONDS);
+        executor.shutdown();
+
+        assertEquals(1, registration.ticketCount());
+        assertNotEquals(first.accepted(), second.accepted());
+        assertEquals(1, ticketRepository.countByEvent_IdAndStatus(
+                event.getId(),
+                com.evently.backend.ticket.EventTicketStatus.CHECKED_IN
+        ));
     }
 
     @Test

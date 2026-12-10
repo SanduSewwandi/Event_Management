@@ -233,7 +233,7 @@ import { PlatformInfoService } from '../../../services/platform-info.service';
 
                 <div>
                   <label for="ticketPrice" class="block text-sm font-semibold text-slate-700 mb-1.5">
-                    Ticket Price (USD)
+                    Ticket Price
                   </label>
                   <input
                     type="number"
@@ -245,6 +245,22 @@ import { PlatformInfoService } from '../../../services/platform-info.service';
                     placeholder="0.00"
                     class="w-full px-4 py-3 rounded-xl border border-slate-200 text-sm text-slate-900 bg-slate-50/50 focus:bg-white focus:border-indigo-600 focus:ring-2 focus:ring-indigo-100 outline-none transition-all" />
                   <p class="mt-1 text-xs text-slate-500">Enter 0 for a free event. Leave blank if the price is not set.</p>
+                </div>
+                <div>
+                  <label for="ticketCurrency" class="block text-sm font-semibold text-slate-700 mb-1.5">
+                    Price Currency
+                  </label>
+                  <select
+                    id="ticketCurrency"
+                    name="ticketCurrency"
+                    [(ngModel)]="ticketCurrency"
+                    class="w-full px-4 py-3 rounded-xl border border-slate-200 text-sm text-slate-900 bg-slate-50/50 focus:bg-white focus:border-indigo-600 focus:ring-2 focus:ring-indigo-100 outline-none transition-all cursor-pointer">
+                    <option value="LKR">LKR — Sri Lankan Rupee</option>
+                    <option value="USD">USD — Legacy price</option>
+                  </select>
+                  <p class="mt-1 text-xs text-slate-500">
+                    PayHere checkout accepts LKR only. Existing USD prices remain unchanged until you explicitly update the currency and price.
+                  </p>
                 </div>
               </div>
 
@@ -375,6 +391,7 @@ export class EventFormComponent implements OnInit {
   onlineMeetingLink = '';
   capacity = 100;
   ticketPrice: number | null = 0;
+  ticketCurrency: 'LKR' | 'USD' = 'LKR';
   posterUrl = '';
 
   get canSubmit(): boolean {
@@ -446,6 +463,7 @@ export class EventFormComponent implements OnInit {
         this.location = event.location;
         this.capacity = event.capacity;
         this.ticketPrice = event.ticketPrice ?? null;
+        this.ticketCurrency = event.ticketCurrency === 'LKR' ? 'LKR' : 'USD';
         this.eventType = event.eventType ?? 'PHYSICAL';
         this.onlineMeetingLink = event.onlineMeetingLink ?? '';
         this.posterUrl = event.posterUrl ?? '';
@@ -541,6 +559,7 @@ export class EventFormComponent implements OnInit {
       posterUrl: this.posterUrl.trim() || undefined,
       capacity: Number(this.capacity),
       ticketPrice: this.ticketPrice === null ? null : Number(this.ticketPrice),
+      ticketCurrency: this.ticketCurrency,
       status: targetStatus,
     };
 

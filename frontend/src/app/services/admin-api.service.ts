@@ -13,6 +13,8 @@ import {
   AdminOrganizerRequestFilters,
   AdminOrganizerRequestPage,
   AdminPage,
+  AdminPayment,
+  AdminPaymentFilters,
   AdminPlatformSettings,
   AdminRegistration,
   AdminUser,
@@ -199,6 +201,18 @@ export class AdminApiService {
         message,
         enabled,
       })
+      .pipe(catchError((error: HttpErrorResponse) => this.handleError(error)));
+  }
+
+  getPayments(filters: AdminPaymentFilters): Observable<AdminPage<AdminPayment>> {
+    let params = new HttpParams().set('page', filters.page).set('size', filters.size);
+    if (filters.search?.trim()) params = params.set('search', filters.search.trim());
+    if (filters.status) params = params.set('status', filters.status);
+    if (filters.from) params = params.set('from', filters.from);
+    if (filters.to) params = params.set('to', filters.to);
+
+    return this.http
+      .get<AdminPage<AdminPayment>>(`${API_ADMIN}/payments`, { params })
       .pipe(catchError((error: HttpErrorResponse) => this.handleError(error)));
   }
 

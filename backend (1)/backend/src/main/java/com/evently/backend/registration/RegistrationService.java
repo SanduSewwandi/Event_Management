@@ -6,6 +6,7 @@ import com.evently.backend.event.EventRepository;
 import com.evently.backend.event.EventStatus;
 import com.evently.backend.registration.dto.RegistrationRequest;
 import com.evently.backend.registration.dto.RegistrationResponse;
+import com.evently.backend.ticket.EventTicketService;
 import com.evently.backend.user.User;
 import com.evently.backend.user.UserRole;
 import org.springframework.http.HttpStatus;
@@ -34,6 +35,7 @@ public class RegistrationService {
     private final RegistrationClaimEmailSender claimEmailSender;
     private final EventRepository eventRepository;
     private final PlatformSettingsService platformSettingsService;
+    private final EventTicketService ticketService;
     private final SecureRandom secureRandom = new SecureRandom();
     private final int claimTokenTtlMinutes;
 
@@ -43,12 +45,14 @@ public class RegistrationService {
             RegistrationClaimEmailSender claimEmailSender,
             EventRepository eventRepository,
             PlatformSettingsService platformSettingsService,
+            EventTicketService ticketService,
             @Value("${evently.registration-claim.token-ttl-minutes:15}") int claimTokenTtlMinutes) {
         this.registrationRepository = registrationRepository;
         this.claimTokenRepository = claimTokenRepository;
         this.claimEmailSender = claimEmailSender;
         this.eventRepository = eventRepository;
         this.platformSettingsService = platformSettingsService;
+        this.ticketService = ticketService;
         this.claimTokenTtlMinutes = claimTokenTtlMinutes > 0 ? claimTokenTtlMinutes : 15;
     }
 
@@ -87,6 +91,13 @@ public class RegistrationService {
             );
         }
 
+        if (event.getTicketPrice() != null && event.getTicketPrice().signum() > 0) {
+            throw new ResponseStatusException(
+                    HttpStatus.CONFLICT,
+                    "Paid events must be registered through the online checkout."
+            );
+        }
+
         String email = request.attendeeEmail()
                 .trim()
                 .toLowerCase(Locale.ROOT);
@@ -103,6 +114,12 @@ public class RegistrationService {
                 throw new ResponseStatusException(
                         HttpStatus.CONFLICT,
                         "This email is already registered for the event"
+                );
+            }
+            if (registration.getStatus() != RegistrationStatus.CANCELLED) {
+                throw new ResponseStatusException(
+                        HttpStatus.CONFLICT,
+                        "This email already has an active registration for the event."
                 );
             }
 
@@ -128,9 +145,12 @@ public class RegistrationService {
             registration.setAttendeeName(request.attendeeName().trim());
             registration.setAttendeeEmail(email);
             registration.setTicketCount(requestedTickets);
+            registration.setReservationExpiresAt(null);
 
+            Registration saved = registrationRepository.save(registration);
+            ticketService.replaceTicketsForReactivation(saved);
             return RegistrationResponse.fromEntity(
-                    registrationRepository.save(registration)
+                    saved
             );
         }
 
@@ -143,10 +163,11 @@ public class RegistrationService {
         registration.setAttendeeEmail(email);
         registration.setTicketCount(requestedTickets);
         registration.setStatus(RegistrationStatus.CONFIRMED);
+        registration.setReservationExpiresAt(null);
 
-        return RegistrationResponse.fromEntity(
-                registrationRepository.save(registration)
-        );
+        Registration saved = registrationRepository.save(registration);
+        ticketService.issueTicketsForConfirmation(saved);
+        return RegistrationResponse.fromEntity(saved);
     }
 
     @Transactional(readOnly = true)
@@ -227,7 +248,8 @@ public class RegistrationService {
             );
         }
 
-        Registration registration = findRegistration(id);
+        Registration registration = registrationRepository.findByIdWithLock(id)
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Registration not found"));
         String role = currentUser.getRole();
         boolean isOwnerAttendee = (UserRole.USER.equalsIgnoreCase(role)
                 || UserRole.ORGANIZER.equalsIgnoreCase(role))
@@ -250,6 +272,7 @@ public class RegistrationService {
         }
 
         registration.setStatus(RegistrationStatus.CANCELLED);
+        ticketService.voidTicketsForCancellation(registration);
 
         return RegistrationResponse.fromEntity(
                 registrationRepository.save(registration)
@@ -385,9 +408,9 @@ public class RegistrationService {
             );
         }
 
-        long currentlyBooked = registrationRepository.sumTicketsByEventIdAndStatus(
+        long currentlyBooked = registrationRepository.sumActiveSeatsByEventId(
                 eventId,
-                RegistrationStatus.CONFIRMED
+                LocalDateTime.now()
         );
 
         long availableSeats = capacity - currentlyBooked;

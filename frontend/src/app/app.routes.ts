@@ -14,6 +14,7 @@ import { AdminDashboardComponent } from './pages/admin/admin-dashboard';
 import { AdminUsersComponent } from './pages/admin/admin-users';
 import { AdminEventsComponent } from './pages/admin/admin-events';
 import { AdminRegistrationsComponent } from './pages/admin/admin-registrations';
+import { AdminPaymentsComponent } from './pages/admin/admin-payments';
 import { AdminReportsComponent } from './pages/admin/admin-reports';
 import { AdminAnalyticsComponent } from './pages/admin/admin-analytics';
 import { AdminSettingsComponent } from './pages/admin/admin-settings';
@@ -21,6 +22,9 @@ import { AdminAuditLogsComponent } from './pages/admin/admin-audit-logs';
 import { AdminProfileComponent } from './pages/admin/admin-profile';
 import { RequestOrganizerComponent } from './pages/request-organizer/request-organizer';
 import { MyRegistrationsComponent } from './pages/my-registrations/my-registrations';
+import { MyTicketsComponent } from './pages/my-tickets/my-tickets';
+import { OrganizerCheckInComponent } from './pages/organizer/check-in/check-in';
+import { PaymentResultComponent } from './pages/payment-result/payment-result';
 import { authGuard, organizerGuard, adminGuard } from './guards/auth.guard';
 
 export const routes: Routes = [
@@ -54,6 +58,11 @@ export const routes: Routes = [
     title: 'Registration Confirmation — Evently',
   },
   {
+    path: 'payment/result',
+    component: PaymentResultComponent,
+    title: 'Payment Status — Evently',
+  },
+  {
     path: 'login',
     component: LoginComponent,
     title: 'Sign In — Evently',
@@ -70,6 +79,12 @@ export const routes: Routes = [
     component: MyRegistrationsComponent,
     canActivate: [authGuard],
     title: 'My Registrations — Evently',
+  },
+  {
+    path: 'my-tickets',
+    component: MyTicketsComponent,
+    canActivate: [authGuard],
+    title: 'My Tickets — Evently',
   },
   {
     path: 'request-organizer',
@@ -102,6 +117,18 @@ export const routes: Routes = [
     component: EventFormComponent,
     canActivate: [organizerGuard],
     title: 'Edit Event — Evently',
+  },
+  {
+    path: 'organizer/events/:id/check-in',
+    component: OrganizerCheckInComponent,
+    canActivate: [organizerGuard],
+    title: 'Event Check-in — Evently',
+  },
+  {
+    path: 'organizer/check-in',
+    component: OrganizerCheckInComponent,
+    canActivate: [organizerGuard],
+    title: 'Event Check-in — Evently',
   },
 
   // Administrator Features
@@ -136,6 +163,11 @@ export const routes: Routes = [
         path: 'registrations',
         component: AdminRegistrationsComponent,
         title: 'Registration Management — Evently Admin',
+      },
+      {
+        path: 'payments',
+        component: AdminPaymentsComponent,
+        title: 'Payment Management — Evently Admin',
       },
       {
         path: 'reports',

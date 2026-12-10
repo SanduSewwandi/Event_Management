@@ -9,6 +9,8 @@ import { Registration, RegistrationRecord } from '../../services/registration';
 import { PlatformInfoService } from '../../services/platform-info.service';
 import { AuthService } from '../../services/auth.service';
 import { defer, finalize } from 'rxjs';
+import { PaymentApiService } from '../../services/payment-api.service';
+import { PaymentInitiationResponse } from '../../models/payment.model';
 
 @Component({
   selector: 'app-register',
@@ -79,6 +81,16 @@ import { defer, finalize } from 'rxjs';
               <p class="text-slate-600 text-sm sm:text-base mt-1">
                 Complete your details below to reserve your entry pass for <strong class="text-slate-800">{{ event.title }}</strong>.
               </p>
+              @if (isLegacyNonLkrPaidEvent) {
+                <p role="alert" class="mt-3 rounded-xl border border-amber-200 bg-amber-50 p-4 text-sm text-amber-900">
+                  This event has a legacy {{ event.ticketCurrency }} price and cannot be paid as LKR. Please ask the organizer to update the event price to LKR.
+                </p>
+              }
+              @if (isPaidLkrEvent) {
+                <p class="mt-3 rounded-xl border border-indigo-100 bg-indigo-50 p-4 text-sm text-indigo-900">
+                  Online payment in LKR is required. You will be redirected to PayHere hosted checkout; Evently never collects card details.
+                </p>
+              }
             </div>
 
             <!-- Main Layout: Form (Left) & Event Summary (Right) -->
@@ -146,13 +158,13 @@ import { defer, finalize } from 'rxjs';
                         }
                       </div>
 
-                      <!-- Phone Number Field (Optional) -->
+                      <!-- PayHere requires a contact phone for paid checkout. -->
                       <div>
                         <div class="flex items-center justify-between mb-1.5">
                           <label for="phone" class="block text-xs sm:text-sm font-semibold text-slate-700">
-                            Phone Number
+                        Phone Number @if (isPaidLkrEvent) { <span class="text-rose-500">*</span> }
                           </label>
-                          <span class="text-xs text-slate-400">Optional</span>
+                      @if (!isPaidLkrEvent) { <span class="text-xs text-slate-400">Optional</span> }
                         </div>
                         <input 
                           type="tel" 
@@ -160,7 +172,8 @@ import { defer, finalize } from 'rxjs';
                           name="phone"
                           [(ngModel)]="phone"
                           (blur)="onFieldBlur('phone')"
-                          placeholder="e.g. +1 (555) 019-2834"
+                          placeholder="e.g. +94 77 123 4567"
+                          [required]="isPaidLkrEvent"
                           class="w-full px-4 py-3 rounded-xl border text-sm text-slate-900 bg-slate-50/60 focus:bg-white focus:outline-none transition-all"
                           [class]="isFieldInvalid('phone') ? 'border-rose-400 focus:ring-2 focus:ring-rose-200' : 'border-slate-200 focus:border-indigo-600 focus:ring-2 focus:ring-indigo-100'" />
                         @if (isFieldInvalid('phone')) {
@@ -172,6 +185,34 @@ import { defer, finalize } from 'rxjs';
                           </p>
                         }
                       </div>
+                      @if (isPaidLkrEvent) {
+                        <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                          <div class="sm:col-span-2">
+                            <label for="billingAddress" class="block text-xs sm:text-sm font-semibold text-slate-700 mb-1.5">
+                              Billing Address <span class="text-rose-500">*</span>
+                            </label>
+                            <input id="billingAddress" name="billingAddress" [(ngModel)]="billingAddress"
+                              maxlength="100" autocomplete="street-address" required
+                              class="w-full px-4 py-3 rounded-xl border border-slate-200 text-sm text-slate-900 bg-slate-50/60 focus:bg-white focus:border-indigo-600 focus:ring-2 focus:ring-indigo-100" />
+                          </div>
+                          <div>
+                            <label for="billingCity" class="block text-xs sm:text-sm font-semibold text-slate-700 mb-1.5">
+                              City <span class="text-rose-500">*</span>
+                            </label>
+                            <input id="billingCity" name="billingCity" [(ngModel)]="billingCity"
+                              maxlength="50" autocomplete="address-level2" required
+                              class="w-full px-4 py-3 rounded-xl border border-slate-200 text-sm text-slate-900 bg-slate-50/60 focus:bg-white focus:border-indigo-600 focus:ring-2 focus:ring-indigo-100" />
+                          </div>
+                          <div>
+                            <label for="billingCountry" class="block text-xs sm:text-sm font-semibold text-slate-700 mb-1.5">
+                              Country <span class="text-rose-500">*</span>
+                            </label>
+                            <input id="billingCountry" name="billingCountry" [(ngModel)]="billingCountry"
+                              maxlength="50" autocomplete="country-name" required
+                              class="w-full px-4 py-3 rounded-xl border border-slate-200 text-sm text-slate-900 bg-slate-50/60 focus:bg-white focus:border-indigo-600 focus:ring-2 focus:ring-indigo-100" />
+                          </div>
+                        </div>
+                      }
                     </div>
                   </div>
 
@@ -263,23 +304,27 @@ import { defer, finalize } from 'rxjs';
                   <div class="pt-2">
                     <button 
                       type="submit" 
-                      [disabled]="submitting || platformInfoLoading || !!platformInfoError || event.availableSeats === 0"
+                      [disabled]="submitting || platformInfoLoading || !!platformInfoError || event.availableSeats === 0 || isLegacyNonLkrPaidEvent"
                       class="w-full py-4 px-6 rounded-2xl bg-indigo-600 hover:bg-indigo-700 active:bg-indigo-800 disabled:opacity-60 disabled:cursor-not-allowed text-white font-bold text-base transition-all shadow-md hover:shadow-indigo-600/25 cursor-pointer flex items-center justify-center gap-2 group">
                       @if (submitting) {
                         <svg class="animate-spin w-5 h-5 text-white" fill="none" viewBox="0 0 24 24">
                           <circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4"></circle>
                           <path class="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4z"></path>
                         </svg>
-                        <span>Registering...</span>
+                        <span>{{ isPaidLkrEvent ? 'Preparing secure checkout…' : 'Registering…' }}</span>
                       } @else {
-                        <span>Submit Registration</span>
+                        <span>{{ isPaidLkrEvent ? 'Continue to PayHere' : 'Submit Registration' }}</span>
                         <svg class="w-4 h-4 transition-transform group-hover:translate-x-1" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
                           <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M14 5l7 7m0 0l-7 7m7-7H3"></path>
                         </svg>
                       }
                     </button>
                     <p class="text-center text-xs text-slate-400 mt-2.5">
-                      Your registration is saved to the database &bull; Confirmation details shown on next page
+                      @if (isPaidLkrEvent) {
+                        Registration and tickets are confirmed only after PayHere verifies your payment.
+                      } @else {
+                        Your registration is saved to the database &bull; Confirmation details shown on next page
+                      }
                     </p>
                   </div>
                 </form>
@@ -402,6 +447,7 @@ export class RegisterComponent implements OnInit {
   private readonly registrationApi = inject(RegistrationApiService);
   private readonly platformInfo = inject(PlatformInfoService);
   private readonly authService = inject(AuthService);
+  private readonly paymentApi = inject(PaymentApiService);
   private readonly changeDetector = inject(ChangeDetectorRef);
   private readonly destroyRef = inject(DestroyRef);
 
@@ -416,6 +462,9 @@ export class RegisterComponent implements OnInit {
   fullName = '';
   email = '';
   phone = '';
+  billingAddress = '';
+  billingCity = '';
+  billingCountry = 'Sri Lanka';
   ticketCount = 1;
   maxTickets = 5;
   agreeTerms = false;
@@ -424,6 +473,18 @@ export class RegisterComponent implements OnInit {
   submitting = false;
   apiError: string | null = null;
   touchedFields: Record<string, boolean> = {};
+
+  get isPaidLkrEvent(): boolean {
+    return !!this.event
+      && (this.event.ticketPrice ?? 0) > 0
+      && this.event.ticketCurrency === 'LKR';
+  }
+
+  get isLegacyNonLkrPaidEvent(): boolean {
+    return !!this.event
+      && (this.event.ticketPrice ?? 0) > 0
+      && this.event.ticketCurrency !== 'LKR';
+  }
 
   ngOnInit(): void {
     const user = this.authService.currentUser();
@@ -504,12 +565,12 @@ export class RegisterComponent implements OnInit {
   }
 
   calculateTotal(): string {
-    if (!this.event) return '$0';
+    if (!this.event) return '0.00';
     if (this.event.ticketPrice == null) return 'Price not set';
     if (this.event.ticketPrice === 0) return 'Free';
     return new Intl.NumberFormat('en-US', {
       style: 'currency',
-      currency: 'USD',
+      currency: this.event.ticketCurrency ?? 'USD',
     }).format(this.event.ticketPrice * this.ticketCount);
   }
 
@@ -527,7 +588,7 @@ export class RegisterComponent implements OnInit {
       case 'email':
         return !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(this.email.trim());
       case 'phone':
-        if (!this.phone.trim()) return false;
+        if (!this.phone.trim()) return this.isPaidLkrEvent;
         return !/^[+0-9\s\-()]{7,20}$/.test(this.phone.trim());
       case 'agreeTerms':
         return !this.agreeTerms;
@@ -540,7 +601,12 @@ export class RegisterComponent implements OnInit {
     return (
       this.fullName.trim().length >= 2 &&
       /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(this.email.trim()) &&
-      (!this.phone.trim() || /^[+0-9\s\-()]{7,20}$/.test(this.phone.trim())) &&
+      (this.isPaidLkrEvent
+        ? /^[+0-9\s\-()]{7,20}$/.test(this.phone.trim())
+          && !!this.billingAddress.trim()
+          && !!this.billingCity.trim()
+          && !!this.billingCountry.trim()
+        : (!this.phone.trim() || /^[+0-9\s\-()]{7,20}$/.test(this.phone.trim()))) &&
       this.agreeTerms
     );
   }
@@ -555,6 +621,10 @@ export class RegisterComponent implements OnInit {
 
     if (this.event?.availableSeats === 0) {
       this.apiError = 'This event is fully booked.';
+      return;
+    }
+    if (this.isLegacyNonLkrPaidEvent) {
+      this.apiError = 'This paid event must be updated to LKR by its organizer before checkout.';
       return;
     }
     if (this.platformInfoLoading || this.platformInfoError) {
@@ -572,6 +642,28 @@ export class RegisterComponent implements OnInit {
     }
 
     this.submitting = true;
+
+    if (this.isPaidLkrEvent) {
+      this.paymentApi.initiate(numericEventId, {
+        attendeeName: this.fullName.trim(),
+        attendeeEmail: this.email.trim(),
+        phone: this.phone.trim(),
+        address: this.billingAddress.trim(),
+        city: this.billingCity.trim(),
+        country: this.billingCountry.trim(),
+        ticketCount: this.ticketCount,
+      }).pipe(finalize(() => {
+        this.submitting = false;
+        this.changeDetector.markForCheck();
+      })).subscribe({
+        next: (response) => this.submitPayHereCheckout(response),
+        error: (error: unknown) => {
+          this.apiError = this.getErrorMessage(error);
+          this.changeDetector.markForCheck();
+        },
+      });
+      return;
+    }
 
     defer(() =>
       this.registrationApi.register(numericEventId, {
@@ -614,6 +706,34 @@ export class RegisterComponent implements OnInit {
           this.apiError = this.getErrorMessage(error);
         },
       });
+  }
+
+  private submitPayHereCheckout(response: PaymentInitiationResponse): void {
+    let checkoutUrl: URL;
+    try {
+      checkoutUrl = new URL(response.checkoutUrl);
+    } catch {
+      this.apiError = 'The payment provider returned an invalid checkout URL.';
+      return;
+    }
+    if (checkoutUrl.protocol !== 'https:'
+        || !['sandbox.payhere.lk', 'www.payhere.lk'].includes(checkoutUrl.hostname)) {
+      this.apiError = 'The payment provider returned an unsupported checkout URL.';
+      return;
+    }
+
+    const form = document.createElement('form');
+    form.method = 'POST';
+    form.action = checkoutUrl.toString();
+    for (const [name, value] of Object.entries(response.checkoutFields)) {
+      const input = document.createElement('input');
+      input.type = 'hidden';
+      input.name = name;
+      input.value = value;
+      form.appendChild(input);
+    }
+    document.body.appendChild(form);
+    form.submit();
   }
 
   private getErrorMessage(error: unknown): string {

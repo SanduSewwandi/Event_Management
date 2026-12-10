@@ -150,3 +150,42 @@ export interface AdminOrganizerRequestFilters {
 }
 
 export type AdminOrganizerRequestPage = AdminPage<OrganizerRequestResponse>;
+
+export type AdminPaymentStatus =
+  | 'PENDING'
+  | 'SUCCESS'
+  | 'FAILED'
+  | 'CANCELLED'
+  | 'CHARGEDBACK'
+  | 'EXPIRED'
+  | 'REVIEW_REQUIRED';
+
+export interface AdminPayment {
+  id: number;
+  paymentId: string;
+  merchantOrderId: string;
+  payherePaymentId: string | null;
+  registrationId: number;
+  registrationStatus: string;
+  eventId: number;
+  eventTitle: string;
+  attendeeName: string;
+  attendeeEmail: string;
+  amount: number;
+  currency: string;
+  status: AdminPaymentStatus;
+  paymentMethod: string | null;
+  statusMessage: string | null;
+  createdAt: string;
+  updatedAt: string;
+  verifiedAt: string | null;
+}
+
+export interface AdminPaymentFilters {
+  search?: string;
+  status?: string;
+  from?: string;
+  to?: string;
+  page: number;
+  size: number;
+}

@@ -41,6 +41,9 @@ public class Event {
     @Column(name = "ticket_price", precision = 10, scale = 2)
     private BigDecimal ticketPrice;
 
+    @Column(name = "ticket_currency", length = 3)
+    private String ticketCurrency;
+
     @Enumerated(EnumType.STRING)
     @Column(nullable = false)
     private EventCategory category;
@@ -95,6 +98,7 @@ public class Event {
     public String getOnlineMeetingLink() { return onlineMeetingLink; }
     public String getPosterUrl() { return posterUrl; }
     public BigDecimal getTicketPrice() { return ticketPrice; }
+    public String getTicketCurrency() { return ticketCurrency; }
     public EventCategory getCategory() { return category; }
     public Integer getCapacity() { return capacity; }
     public EventStatus getStatus() { return status != null ? status : EventStatus.PUBLISHED; }
@@ -111,6 +115,7 @@ public class Event {
     public void setOnlineMeetingLink(String onlineMeetingLink) { this.onlineMeetingLink = onlineMeetingLink; }
     public void setPosterUrl(String posterUrl) { this.posterUrl = posterUrl; }
     public void setTicketPrice(BigDecimal ticketPrice) { this.ticketPrice = ticketPrice; }
+    public void setTicketCurrency(String ticketCurrency) { this.ticketCurrency = ticketCurrency; }
     public void setCategory(EventCategory category) { this.category = category; }
     public void setCapacity(Integer capacity) { this.capacity = capacity; }
     public void setStatus(EventStatus status) { this.status = status; }

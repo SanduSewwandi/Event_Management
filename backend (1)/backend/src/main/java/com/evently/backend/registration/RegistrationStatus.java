@@ -3,5 +3,7 @@ package com.evently.backend.registration;
 
 public enum RegistrationStatus {
     CONFIRMED,
-    CANCELLED
+    CANCELLED,
+    PENDING_PAYMENT,
+    EXPIRED
 }

@@ -200,6 +200,12 @@ import { ApiEvent, ApiRegistrationResponse } from '../../../models/event.model';
                       Registrations ({{ event.registeredCount ?? 0 }})
                     </button>
 
+                    <a
+                      [routerLink]="['/organizer/events', event.id, 'check-in']"
+                      class="px-3.5 py-2 rounded-xl bg-emerald-50 text-emerald-800 hover:bg-emerald-100 text-xs font-semibold transition-colors">
+                      Check-in
+                    </a>
+
                     <!-- Edit Event -->
                     <a
                       [routerLink]="['/organizer/events', event.id, 'edit']"

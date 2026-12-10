@@ -26,7 +26,7 @@ const testEvent: ApiEvent = {
   category: 'TECHNOLOGY',
   capacity: 20,
   availableSeats: 10,
-  ticketPrice: 12.5,
+  ticketPrice: 0,
   organizerName: 'Test organizer',
   status: 'PUBLISHED',
 };
@@ -79,8 +79,8 @@ describe('RegisterComponent', () => {
     expect(fixture.componentInstance.loading).toBe(false);
     expect(fixture.componentInstance.platformInfoLoading).toBe(false);
     expect(fixture.nativeElement.textContent).toContain('Test event');
-    expect(fixture.nativeElement.textContent).toContain('$12.50');
-    expect(fixture.componentInstance.calculateTotal()).toBe('$12.50');
+    expect(fixture.nativeElement.textContent).toContain('Free');
+    expect(fixture.componentInstance.calculateTotal()).toBe('Free');
   });
 
   it('caps the configured ticket quantity at five', () => {
@@ -246,5 +246,75 @@ describe('RegisterComponent', () => {
     fixture.detectChanges();
 
     expect(fixture.nativeElement.querySelector('button[type="submit"]').disabled).toBe(true);
+  });
+
+  it('uses PayHere hosted checkout for LKR events without posting prices from the browser', () => {
+    const paidEvent = { ...testEvent, ticketPrice: 1500, ticketCurrency: 'LKR' as const };
+    const fixture = TestBed.createComponent(RegisterComponent);
+    const http = TestBed.inject(HttpTestingController);
+    fixture.componentInstance.fullName = 'Guest User';
+    fixture.componentInstance.email = 'guest@example.com';
+    fixture.componentInstance.phone = '+94771234567';
+    fixture.componentInstance.billingAddress = '1 Main Street';
+    fixture.componentInstance.billingCity = 'Colombo';
+    fixture.componentInstance.billingCountry = 'Sri Lanka';
+    fixture.componentInstance.agreeTerms = true;
+    fixture.detectChanges();
+    http.expectOne(`${API}/platform-info`).flush({
+      maxTicketsPerRegistration: 5,
+      categories: ['TECHNOLOGY'],
+    });
+    http.expectOne(`${API}/events/1`).flush(paidEvent);
+    fixture.detectChanges();
+    const submit = vi.spyOn(HTMLFormElement.prototype, 'submit').mockImplementation(() => {});
+
+    fixture.componentInstance.onSubmit();
+
+    const request = http.expectOne(`${API}/payments/events/1/initiate`);
+    expect(request.request.method).toBe('POST');
+    expect(request.request.body).toEqual({
+      attendeeName: 'Guest User',
+      attendeeEmail: 'guest@example.com',
+      phone: '+94771234567',
+      address: '1 Main Street',
+      city: 'Colombo',
+      country: 'Sri Lanka',
+      ticketCount: 1,
+    });
+    expect(request.request.body).not.toHaveProperty('amount');
+    request.flush({
+      paymentId: 'opaque-payment-id',
+      registrationId: 31,
+      checkoutUrl: 'https://sandbox.payhere.lk/pay/checkout',
+      checkoutFields: { merchant_id: 'test', amount: '1500.00', hash: 'HASH' },
+    });
+    expect(submit).toHaveBeenCalled();
+    expect(document.querySelector('form[action="https://sandbox.payhere.lk/pay/checkout"]')).toBeTruthy();
+    document.querySelector('form[action="https://sandbox.payhere.lk/pay/checkout"]')?.remove();
+    submit.mockRestore();
+    fixture.destroy();
+  });
+
+  it('blocks legacy paid USD events instead of attempting an LKR payment', () => {
+    const fixture = TestBed.createComponent(RegisterComponent);
+    const http = TestBed.inject(HttpTestingController);
+    fixture.detectChanges();
+    http.expectOne(`${API}/platform-info`).flush({
+      maxTicketsPerRegistration: 5,
+      categories: ['TECHNOLOGY'],
+    });
+    http.expectOne(`${API}/events/1`).flush({
+      ...testEvent,
+      ticketPrice: 25,
+      ticketCurrency: 'USD',
+    });
+    fixture.detectChanges();
+
+    expect(fixture.componentInstance.isLegacyNonLkrPaidEvent).toBe(true);
+    expect(fixture.nativeElement.querySelector('button[type="submit"]').disabled).toBe(true);
+    fixture.componentInstance.onSubmit();
+    expect(fixture.componentInstance.apiError).toContain('updated to LKR');
+    http.expectNone(`${API}/payments/events/1/initiate`);
+    fixture.destroy();
   });
 });

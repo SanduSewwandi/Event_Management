@@ -245,6 +245,11 @@ import { ReportApiService } from '../../services/report-api.service';
                       </span>
                       <span class="text-xs text-slate-500 font-medium">/ person</span>
                     </div>
+                    @if (event.ticketPrice != null && event.ticketPrice > 0 && event.ticketCurrency !== 'LKR') {
+                      <p class="mt-2 text-xs leading-relaxed text-amber-800" role="note">
+                        This is a legacy non-LKR price and cannot be paid online. Ask the organizer to update the event price to LKR.
+                      </p>
+                    }
                   </div>
 
                   <!-- Registration Action Button (navigates to registration page) -->

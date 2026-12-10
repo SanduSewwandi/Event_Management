@@ -7,6 +7,8 @@ import com.evently.backend.admin.AnnouncementRequestDto;
 import com.evently.backend.admin.AdminDashboardService;
 import com.evently.backend.admin.AdminDashboardSummaryDto;
 import com.evently.backend.admin.AdminEventService;
+import com.evently.backend.admin.AdminPaymentDto;
+import com.evently.backend.admin.AdminPaymentService;
 import com.evently.backend.admin.AdminRegistrationService;
 import com.evently.backend.admin.AdminUserService;
 import com.evently.backend.admin.PlatformSettingsDto;
@@ -16,6 +18,7 @@ import com.evently.backend.admin.UpdateTicketLimitDto;
 import com.evently.backend.event.EventCategory;
 import com.evently.backend.event.EventStatus;
 import com.evently.backend.event.dto.EventResponse;
+import com.evently.backend.payment.PaymentStatus;
 import com.evently.backend.registration.RegistrationStatus;
 import com.evently.backend.registration.dto.RegistrationResponse;
 import com.evently.backend.report.ContentReportService;
@@ -52,6 +55,7 @@ public class AdminController {
     private final AdminUserService adminUserService;
     private final AdminAuditService auditService;
     private final AdminEventService adminEventService;
+    private final AdminPaymentService adminPaymentService;
     private final AdminRegistrationService adminRegistrationService;
     private final ContentReportService contentReportService;
     private final AdminAnalyticsService analyticsService;
@@ -63,6 +67,7 @@ public class AdminController {
                            AdminUserService adminUserService,
                            AdminAuditService auditService,
                            AdminEventService adminEventService,
+                           AdminPaymentService adminPaymentService,
                            AdminRegistrationService adminRegistrationService,
                            ContentReportService contentReportService,
                            AdminAnalyticsService analyticsService,
@@ -73,6 +78,7 @@ public class AdminController {
         this.adminUserService = adminUserService;
         this.auditService = auditService;
         this.adminEventService = adminEventService;
+        this.adminPaymentService = adminPaymentService;
         this.adminRegistrationService = adminRegistrationService;
         this.contentReportService = contentReportService;
         this.analyticsService = analyticsService;
@@ -201,6 +207,22 @@ public class AdminController {
         authHelper.requireAdmin(request);
         return adminRegistrationService.searchRegistrations(
                 search, status, eventId, pageable(page, size, "registeredAt")
+        );
+    }
+
+    @GetMapping("/payments")
+    public Page<AdminPaymentDto> getPayments(
+            HttpServletRequest request,
+            @RequestParam(required = false) String search,
+            @RequestParam(required = false) PaymentStatus status,
+            @RequestParam(required = false) LocalDate from,
+            @RequestParam(required = false) LocalDate to,
+            @RequestParam(defaultValue = "0") int page,
+            @RequestParam(defaultValue = "20") int size
+    ) {
+        authHelper.requireAdmin(request);
+        return adminPaymentService.searchPayments(
+                search, status, from, to, pageable(page, size, "createdAt")
         );
     }
 
